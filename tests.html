@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS BREACH — Test Runner</title>
+  <style>
+    body { background:#050505; color:#F0F4FF; font-family:'Courier New',monospace; padding:24px; }
+    h1   { color:#06B6D4; font-size:1.2rem; letter-spacing:.2em; }
+    #output { margin-top:16px; white-space:pre-wrap; line-height:1.7; font-size:.85rem; }
+    .pass   { color:#22C55E; }
+    .fail   { color:#EC4899; }
+    .summary { margin-top:20px; font-size:1rem; font-weight:bold; }
+    button  { margin-top:16px; padding:10px 24px; background:#8B5CF6; color:#fff;
+              border:none; border-radius:6px; cursor:pointer; font-family:inherit;
+              font-size:.85rem; letter-spacing:.1em; }
+    button:hover { background:#7C3AED; }
+  </style>
+</head>
+<body>
+  <h1>NEXUS BREACH — AUTOMATED TEST SUITE</h1>
+  <button id="runBtn">▶ RUN ALL TESTS</button>
+  <div id="output">Click "RUN ALL TESTS" to execute...</div>
+
+  <script src="js/tests.js"></script>
+  <script>
+    document.getElementById('runBtn').addEventListener('click', () => {
+      const out = document.getElementById('output');
+      out.innerHTML = '';
+      // Capture console output
+      const origGroup  = console.group,  origGroupEnd = console.groupEnd;
+      const origLog    = console.log,    origError    = console.error;
+      let lines = [];
+      console.group    = (...a) => lines.push('\n▼ ' + a.join(' '));
+      console.groupEnd = () => {};
+      console.error    = (...a) => lines.push('  ✗ ' + a.join(' '));
+      console.log      = (...a) => lines.push('  ' + a.map(x => typeof x === 'string' ? x.replace(/%c/g,'').replace(/color[^;]+;?/g,'').trim() : x).join(' '));
+
+      const r = NexusTests.run();
+
+      console.group    = origGroup;
+      console.groupEnd = origGroupEnd;
+      console.log      = origLog;
+      console.error    = origError;
+
+      let html = lines.map(l => {
+        if (l.includes('✗') || l.includes('FAIL')) return `<span class="fail">${escHtml(l)}</span>`;
+        return escHtml(l);
+      }).join('\n');
+
+      const cls = r.failed === 0 ? 'pass' : 'fail';
+      html += `\n<span class="${cls} summary">${r.passed}/${r.total} tests passed${r.failed > 0 ? ' — ' + r.failed + ' FAILED' : ' ✓'}</span>`;
+      out.innerHTML = html;
+    });
+
+    function escHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+  </script>
+</body>
+</html>
