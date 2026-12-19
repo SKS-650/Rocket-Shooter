@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cyber" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="NEXUS BREACH — A premium browser-based cyber-infiltration arcade shooter. 5 levels, boss fights, power-ups. No download required." />
+  <meta name="theme-color" content="#080B1A" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="NEXUS BREACH — Cyber Infiltration" />
+  <meta property="og:description" content="Fight through 5 levels and 10 waves to breach the Nexus Core." />
+  <meta property="og:type" content="website" />
+  <title>NEXUS BREACH — Cyber Infiltration</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <canvas id="particleCanvas" class="particle-canvas" aria-hidden="true"></canvas>
+
+  <!-- ══════════════════════ HOME SCREEN ══════════════════════ -->
+  <div id="homeScreen" class="screen active" role="main" aria-label="Main Menu">
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="scanline-overlay" aria-hidden="true"></div>
+
+    <header class="home-header">
+      <div class="header-left">
+        <div class="stat-chip" aria-label="Best Score">
+          <span class="chip-label">BEST</span>
+          <span class="chip-value" id="homeHighScore" aria-live="polite">000000</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button class="icon-btn" id="soundToggleBtn" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="false">
+          <svg id="soundIconOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          <svg id="soundIconOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="Open Settings" aria-label="Open Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="home-hero">
+      <div class="logo-wrapper">
+        <div class="logo-glitch-container" aria-hidden="true">
+          <div class="logo-emblem">
+            <div class="emblem-ring ring-1"></div>
+            <div class="emblem-ring ring-2"></div>
+            <div class="emblem-ring ring-3"></div>
+            <div class="emblem-core">
+              <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <polygon points="30,4 56,18 56,42 30,56 4,42 4,18" stroke="url(#hexGrad)" stroke-width="2" fill="none"/>
+                <circle cx="30" cy="30" r="10" fill="url(#coreGrad)" opacity="0.9"/>
+                <line x1="30" y1="4" x2="30" y2="20" stroke="#06B6D4" stroke-width="1.5"/>
+                <line x1="30" y1="40" x2="30" y2="56" stroke="#06B6D4" stroke-width="1.5"/>
+                <line x1="4" y1="18" x2="18" y2="25" stroke="#8B5CF6" stroke-width="1.5"/>
+                <line x1="42" y1="35" x2="56" y2="42" stroke="#8B5CF6" stroke-width="1.5"/>
+                <line x1="56" y1="18" x2="42" y2="25" stroke="#8B5CF6" stroke-width="1.5"/>
+                <line x1="18" y1="35" x2="4" y2="42" stroke="#8B5CF6" stroke-width="1.5"/>
+                <defs>
+                  <linearGradient id="hexGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#06B6D4"/>
+                  </linearGradient>
+                  <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#06B6D4"/><stop offset="100%" stop-color="#3B82F6"/>
+                  </radialGradient>
+                </defs>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="logo-text">
+          <h1 class="game-title" data-text="NEXUS BREACH">NEXUS BREACH</h1>
+          <p class="game-subtitle">CYBER INFILTRATION PROTOCOL</p>
+        </div>
+      </div>
+
+      <div class="preview-capsule" aria-hidden="true">
+        <canvas id="previewCanvas" width="320" height="120"></canvas>
+        <div class="capsule-overlay"><span class="capsule-tag">LIVE PREVIEW</span></div>
+      </div>
+
+      <div class="cta-stack">
+        <button class="btn-primary pulse-glow" id="playBtn" aria-label="Start Game">
+          <span class="btn-bg" aria-hidden="true"></span>
+          <span class="btn-content">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            INITIATE BREACH
+          </span>
+          <span class="btn-shine" aria-hidden="true"></span>
+        </button>
+        <div class="cta-secondary-row">
+          <button class="btn-secondary" id="howToPlayBtn">HOW TO PLAY</button>
+          <button class="btn-secondary" id="achievementsBtn">ACHIEVEMENTS</button>
+        </div>
+      </div>
+    </main>
+
+    <section class="achievement-strip" id="achievementStrip" aria-label="Recent Achievements">
+      <div class="strip-label" aria-hidden="true">ACHIEVEMENTS</div>
+      <div class="achievements-row" id="achievementsRow" role="list"></div>
+    </section>
+  </div>
+
+  <!-- ══════════════════════ SETTINGS MODAL ══════════════════════ -->
+  <div id="settingsModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-panel glass-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settingsTitle">SETTINGS</h2>
+        <button class="icon-btn close-btn" id="closeSettingsBtn" aria-label="Close Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-row">
+          <label class="setting-label" for="masterVolume">MASTER VOLUME</label>
+          <div class="slider-wrap">
+            <input type="range" id="masterVolume" min="0" max="100" value="70" class="cyber-slider" />
+            <span class="slider-val" id="masterVolumeVal" aria-live="polite">70</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="musicVolume">MUSIC VOLUME</label>
+          <div class="slider-wrap">
+            <input type="range" id="musicVolume" min="0" max="100" value="50" class="cyber-slider" />
+            <span class="slider-val" id="musicVolumeVal" aria-live="polite">50</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="sfxVolume">SFX VOLUME</label>
+          <div class="slider-wrap">
+            <input type="range" id="sfxVolume" min="0" max="100" value="80" class="cyber-slider" />
+            <span class="slider-val" id="sfxVolumeVal" aria-live="polite">80</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" id="diffLabel">DIFFICULTY</label>
+          <div class="toggle-group" id="difficultyGroup" role="radiogroup" aria-labelledby="diffLabel">
+            <button class="toggle-btn active" data-val="normal" role="radio" aria-checked="true">NORMAL</button>
+            <button class="toggle-btn" data-val="hard" role="radio" aria-checked="false">HARD</button>
+            <button class="toggle-btn" data-val="extreme" role="radio" aria-checked="false">EXTREME</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="particlesToggle">PARTICLES</label>
+          <label class="cyber-toggle">
+            <input type="checkbox" id="particlesToggle" checked />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="shakeToggle">SCREEN SHAKE</label>
+          <label class="cyber-toggle">
+            <input type="checkbox" id="shakeToggle" checked />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="reducedMotionToggle">REDUCE MOTION</label>
+          <label class="cyber-toggle">
+            <input type="checkbox" id="reducedMotionToggle" />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div class="setting-row setting-row-block">
+          <label class="setting-label" id="themeLabel">THEME</label>
+          <div class="theme-selector" id="themeSelector" role="radiogroup" aria-labelledby="themeLabel">
+            <button class="theme-swatch active" data-theme="cyber"  role="radio" aria-checked="true"  aria-label="Cyber Purple" title="Cyber Purple"></button>
+            <button class="theme-swatch"        data-theme="blood"  role="radio" aria-checked="false" aria-label="Blood Red"    title="Blood Red"></button>
+            <button class="theme-swatch"        data-theme="ocean"  role="radio" aria-checked="false" aria-label="Ocean Depths" title="Ocean Depths"></button>
+            <button class="theme-swatch"        data-theme="solar"  role="radio" aria-checked="false" aria-label="Solar Flare"  title="Solar Flare"></button>
+            <button class="theme-swatch"        data-theme="matrix" role="radio" aria-checked="false" aria-label="Matrix Green" title="Matrix Green"></button>
+          </div>
+        </div>
+        <div class="setting-row setting-row-block">
+          <label class="setting-label" id="modeLabel">BRIGHTNESS</label>
+          <div class="mode-group" id="colorModeGroup" role="radiogroup" aria-labelledby="modeLabel">
+            <button class="mode-btn active" data-mode="dark"    role="radio" aria-checked="true">
+              <span aria-hidden="true">🌙</span> DARK
+            </button>
+            <button class="mode-btn"        data-mode="light"   role="radio" aria-checked="false">
+              <span aria-hidden="true">☀️</span> LIGHT
+            </button>
+            <button class="mode-btn"        data-mode="machine" role="radio" aria-checked="false">
+              <span aria-hidden="true">⚙️</span> MACHINE
+            </button>
+          </div>
+        </div>
+        <button class="btn-danger" id="resetScoreBtn" aria-label="Reset High Score">RESET HIGH SCORE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm dialog -->
+  <div id="confirmDialog" class="modal-overlay" style="display:none" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
+    <div class="modal-panel glass-panel confirm-panel">
+      <h2 class="modal-title" id="confirmTitle">CONFIRM ACTION</h2>
+      <p id="confirmMsg" class="confirm-msg">Are you sure?</p>
+      <div class="confirm-actions">
+        <button class="btn-danger" id="confirmYes">CONFIRM</button>
+        <button class="btn-ghost" id="confirmNo">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ HOW TO PLAY MODAL ══════════════════════ -->
+  <div id="howToPlayModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="howToTitle">
+    <div class="modal-panel glass-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="howToTitle">HOW TO PLAY</h2>
+        <button class="icon-btn close-btn" id="closeHowToBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body instructions-body">
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">⌨️</div>
+          <div class="instr-text">
+            <strong class="instr-title">MOVE</strong>
+            <span>Arrow Keys / WASD — inertia physics</span>
+          </div>
+        </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">🔫</div>
+          <div class="instr-text">
+            <strong class="instr-title">SHOOT</strong>
+            <span>SPACE or Left Click / Hold — aims at cursor</span>
+          </div>
+        </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">⚡</div>
+          <div class="instr-text">
+            <strong class="instr-title">AFTERBURNER</strong>
+            <span>Hold SHIFT while moving — speed boost</span>
+          </div>
+        </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">💨</div>
+          <div class="instr-text">
+            <strong class="instr-title">DASH</strong>
+            <span>X key, or double-tap a direction — brief invincible lunge</span>
+          </div>
+        </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">⏸</div>
+          <div class="instr-text">
+            <strong class="instr-title">PAUSE</strong>
+            <span>ESC or P Key</span>
+          </div>
+        </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">📱</div>
+          <div class="instr-text">
+            <strong class="instr-title">MOBILE</strong>
+            <span>Virtual joystick + fire button, touch-to-aim</span>
+          </div>
+        </div>
+        <div class="tips-block">
+          <div class="tips-title">TACTICAL TIPS</div>
+          <ul>
+            <li>🟡 Golden power-ups grant rapid fire (triple spread)</li>
+            <li>💚 Green power-ups restore 1 shield segment</li>
+            <li>🔵 Blue power-ups grant temporary invincibility</li>
+            <li>⚡ Enemies speed up with every wave</li>
+            <li>💥 Boss appears on waves 5 and 10 — aim for the core</li>
+            <li>🛡 Survive a full wave undamaged for the Ghost Protocol achievement</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ ACHIEVEMENTS MODAL ══════════════════════ -->
+  <div id="achievementsModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="achievementsTitle">
+    <div class="modal-panel glass-panel wide-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="achievementsTitle">ACHIEVEMENTS</h2>
+        <button class="icon-btn close-btn" id="closeAchievementsBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="achievements-grid" id="achievementsGrid" role="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ LEVEL INTRO SCREEN ══════════════════════ -->
+  <div id="levelIntroScreen" class="overlay-screen level-intro-screen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="levelIntroTitle">
+    <div class="level-intro-panel glass-panel">
+      <div class="level-intro-badge" id="levelIntroBadge">LEVEL 1</div>
+      <h2 class="level-intro-name" id="levelIntroTitle">OUTER PERIMETER</h2>
+      <p class="level-intro-desc" id="levelIntroDesc">First line of defense. Drone patrols and basic enemy formations.</p>
+      <div class="level-intro-waves" id="levelIntroWaves">WAVES 1–2</div>
+      <div class="level-intro-progress">
+        <div class="level-intro-dots" id="levelIntroDots"></div>
+      </div>
+      <button class="btn-primary level-intro-btn" id="levelIntroStartBtn">
+        <span class="btn-bg"></span>
+        <span class="btn-content">BEGIN LEVEL</span>
+        <span class="btn-shine"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ GAME SCREEN ══════════════════════ -->
+  <div id="gameScreen" class="screen" style="display:none" aria-label="Game">
+
+    <div class="hud" role="status" aria-label="Game HUD">
+      <div class="hud-left">
+        <div class="hud-score-block">
+          <span class="hud-label">SCORE</span>
+          <span class="hud-score" id="scoreDisplay" aria-live="polite" aria-label="Score">000000</span>
+        </div>
+        <div class="hud-wave-block">
+          <span class="hud-label">WAVE</span>
+          <span class="hud-wave" id="waveDisplay" aria-live="polite" aria-label="Wave">01</span>
+        </div>
+        <div class="hud-combo-block" id="comboBlock" style="opacity:0">
+          <span class="hud-label">COMBO</span>
+          <span class="hud-combo" id="comboDisplay">×1</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="hud-level-badge" id="hudLevelBadge" aria-label="Current Level">
+          <span class="hud-label">LEVEL</span>
+          <span class="hud-level-name" id="hudLevelName">OUTER PERIMETER</span>
+        </div>
+        <div class="shield-bar-wrap">
+          <span class="hud-label">SHIELD</span>
+          <div class="shield-bar" id="shieldBar" role="meter" aria-label="Shield" aria-valuenow="3" aria-valuemin="0" aria-valuemax="3">
+            <div class="shield-segment" data-idx="0"></div>
+            <div class="shield-segment" data-idx="1"></div>
+            <div class="shield-segment" data-idx="2"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-power-block">
+          <span class="hud-label">POWER</span>
+          <div class="hud-power-bar-wrap">
+            <div class="hud-power-bar" id="hudPowerBar">
+              <div class="hud-power-fill" id="hudPowerFill"></div>
+            </div>
+            <span class="hud-power-level" id="hudPowerLevel">LV1</span>
+          </div>
+        </div>
+        <div class="hud-best-block">
+          <span class="hud-label">BEST</span>
+          <span class="hud-best" id="bestDisplay">000000</span>
+        </div>
+        <div class="hud-controls">
+          <button class="hud-btn" id="pauseBtn" title="Pause (P / ESC)" aria-label="Pause Game">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+          <button class="hud-btn" id="hudSoundBtn" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="false">
+            <svg id="hudSoundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <svg id="hudSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="powerup-bar" id="powerupBar" style="display:none" role="status" aria-live="polite">
+      <div class="powerup-icon" id="powerupIcon" aria-hidden="true"></div>
+      <div class="powerup-timer-track" aria-hidden="true">
+        <div class="powerup-timer-fill" id="powerupTimerFill"></div>
+      </div>
+      <span class="powerup-name" id="powerupName">RAPID FIRE</span>
+    </div>
+
+    <!-- Bonus text overlay -->
+    <div id="bonusTextContainer" class="bonus-text-container" aria-live="assertive" aria-atomic="false"></div>
+
+    <canvas id="gameCanvas" aria-label="Game viewport" role="img"></canvas>
+
+    <div class="mobile-controls" id="mobileControls" aria-label="Touch Controls">
+      <div class="mobile-left">
+        <div class="joystick-zone" id="joystickZone" aria-label="Movement joystick" role="slider">
+          <div class="joystick-base" aria-hidden="true">
+            <div class="joystick-thumb" id="joystickThumb"></div>
+          </div>
+          <span class="stick-label">MOVE</span>
+        </div>
+      </div>
+      <div class="mobile-right">
+        <div class="mobile-actions-top">
+          <button class="mobile-action-btn boost-btn" id="boostBtn" aria-label="Afterburner boost">
+            <span class="mobile-btn-icon">🚀</span>
+            <span class="mobile-btn-label">BOOST</span>
+          </button>
+          <button class="mobile-action-btn dash-btn" id="dashBtn" aria-label="Dash">
+            <span class="mobile-btn-icon">💨</span>
+            <span class="mobile-btn-label">DASH</span>
+          </button>
+        </div>
+        <button class="fire-btn" id="fireBtn" aria-label="Fire weapons">
+          <div class="fire-ring" aria-hidden="true"></div>
+          <span class="fire-btn-icon" aria-hidden="true">🔫</span>
+          <span class="fire-btn-label">FIRE</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ PAUSE SCREEN ══════════════════════ -->
+  <div id="pauseScreen" class="overlay-screen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="pause-panel glass-panel">
+
+      <!-- Header -->
+      <div class="pause-header">
+        <div class="pause-icon-wrap" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </div>
+        <div>
+          <div class="pause-title" id="pauseTitle">PAUSED</div>
+          <div class="pause-sub" id="pauseCurrentLevel">MISSION IN PROGRESS</div>
+        </div>
+        <div class="pause-wave-badge">
+          <span class="pwb-label">WAVE</span>
+          <span class="pwb-val" id="pauseWaveBadge">01</span>
+        </div>
+      </div>
+
+      <!-- Live stats -->
+      <div class="pause-stats">
+        <div class="pause-stat">
+          <span class="pause-stat-icon" aria-hidden="true">⭐</span>
+          <span class="pause-stat-label">SCORE</span>
+          <strong class="pause-stat-val" id="pauseScore">0</strong>
+        </div>
+        <div class="pause-stat">
+          <span class="pause-stat-icon" aria-hidden="true">⚡</span>
+          <span class="pause-stat-label">POWER</span>
+          <strong class="pause-stat-val" id="pausePower">LV1</strong>
+        </div>
+        <div class="pause-stat">
+          <span class="pause-stat-icon" aria-hidden="true">💥</span>
+          <span class="pause-stat-label">KILLS</span>
+          <strong class="pause-stat-val" id="pauseKills">0</strong>
+        </div>
+        <div class="pause-stat">
+          <span class="pause-stat-icon" aria-hidden="true">🌊</span>
+          <span class="pause-stat-label">WAVE</span>
+          <strong class="pause-stat-val" id="pauseWave">1</strong>
+        </div>
+      </div>
+
+      <!-- Shield display -->
+      <div class="pause-shield-row">
+        <span class="pause-stat-label">SHIELD</span>
+        <div class="pause-shield-segs" id="pauseShieldSegs"></div>
+      </div>
+
+      <!-- Action buttons -->
+      <div class="pause-actions">
+        <button class="btn-primary" id="resumeBtn">
+          <span class="btn-bg"></span>
+          <span class="btn-content">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            RESUME MISSION
+          </span>
+          <span class="btn-shine"></span>
+        </button>
+        <div class="pause-secondary-row">
+          <button class="btn-secondary" id="restartFromPauseBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+            RESTART
+          </button>
+          <button class="btn-secondary" id="settingsFromPauseBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            SETTINGS
+          </button>
+        </div>
+        <button class="btn-ghost" id="mainMenuFromPauseBtn">⌂ ABANDON MISSION</button>
+      </div>
+
+      <!-- Keyboard hint -->
+      <div class="pause-hint">Press <kbd>ESC</kbd> or <kbd>P</kbd> to resume</div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ GAME OVER SCREEN ══════════════════════ -->
+  <div id="gameOverScreen" class="overlay-screen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="goTitle">
+    <div class="result-panel glass-panel gameover-panel">
+
+      <!-- Animated header -->
+      <div class="result-status defeat">
+        <div class="status-icon-wrap defeat-icon" aria-hidden="true">
+          <span class="status-icon-glyph">✕</span>
+          <div class="status-icon-ring"></div>
+          <div class="status-icon-ring ring-2"></div>
+          <div class="status-icon-particles" id="goParticles"></div>
+        </div>
+        <div class="status-text">
+          <h2 class="status-title" id="goTitle">BREACH FAILED</h2>
+          <p class="status-sub" id="goSubtitle">CONNECTION TERMINATED</p>
+        </div>
+      </div>
+
+      <!-- Progress bar: how far through the game -->
+      <div class="go-progress">
+        <div class="go-progress-label">
+          <span id="goProgressLvl">LEVEL 1</span>
+          <span id="goProgressWave">WAVE 1 OF 10</span>
+        </div>
+        <div class="go-progress-track">
+          <div class="go-progress-fill" id="goProgressFill"></div>
+          <div class="go-progress-marker" id="goProgressMarker"></div>
+        </div>
+        <div class="go-progress-stages">
+          <span data-wave="1" aria-hidden="true">L1</span>
+          <span data-wave="3" aria-hidden="true">L2</span>
+          <span data-wave="5" aria-hidden="true">L3</span>
+          <span data-wave="7" aria-hidden="true">L4</span>
+          <span data-wave="9" aria-hidden="true">L5</span>
+        </div>
+      </div>
+
+      <!-- Stats grid -->
+      <div class="result-stats-grid">
+        <div class="result-stat-card highlight-score full-width">
+          <div class="rsc-left">
+            <span class="rsc-label">FINAL SCORE</span>
+            <strong class="rsc-val score-val" id="goScore">0</strong>
+          </div>
+          <div class="rsc-score-change" id="goScoreChange"></div>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">LEVEL REACHED</span>
+          <strong class="rsc-val" id="goLevel">—</strong>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">WAVES SURVIVED</span>
+          <strong class="rsc-val" id="goWaves">0</strong>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">ENEMIES DESTROYED</span>
+          <strong class="rsc-val" id="goKills">0</strong>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">MAX COMBO</span>
+          <strong class="rsc-val" id="goMaxCombo">×1</strong>
+        </div>
+        <div class="result-stat-card highlight-gold full-width">
+          <span class="rsc-label">🏆 HIGH SCORE</span>
+          <strong class="rsc-val" id="goHighScore">0</strong>
+        </div>
+      </div>
+
+      <div class="new-record-banner" id="newRecordBanner" style="display:none" aria-live="assertive">
+        <span>🏆</span> NEW HIGH SCORE!
+      </div>
+
+      <!-- Tip -->
+      <div class="result-tip" id="goTip"></div>
+
+      <!-- Actions -->
+      <div class="result-actions">
+        <button class="btn-primary pulse-glow" id="goRetryBtn">
+          <span class="btn-bg"></span>
+          <span class="btn-content">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
+            RETRY BREACH
+          </span>
+          <span class="btn-shine"></span>
+        </button>
+        <div class="result-secondary-row">
+          <button class="btn-secondary" id="goShareBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            SHARE
+          </button>
+          <button class="btn-secondary" id="goStatsBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            STATS
+          </button>
+        </div>
+        <button class="btn-ghost" id="goMenuBtn">⌂ MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ VICTORY SCREEN ══════════════════════ -->
+  <div id="victoryScreen" class="overlay-screen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="vicTitle">
+    <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+    <div class="result-panel glass-panel victory-panel">
+
+      <!-- Animated header -->
+      <div class="result-status victory">
+        <div class="status-icon-wrap victory-icon" aria-hidden="true">
+          <span class="status-icon-glyph">✓</span>
+          <div class="status-icon-ring"></div>
+          <div class="status-icon-ring ring-2"></div>
+        </div>
+        <div class="status-text">
+          <h2 class="status-title" id="vicTitle">BREACH SUCCESSFUL</h2>
+          <p class="status-sub">NEXUS CORE COMPROMISED</p>
+        </div>
+      </div>
+
+      <!-- All-levels cleared banner -->
+      <div class="result-levels-clear" aria-label="All 5 levels cleared">
+        <div class="level-clear-dots">
+          <span class="level-clear-dot done" aria-label="Level 1 cleared" title="Outer Perimeter">✓</span>
+          <span class="level-clear-dot done" aria-label="Level 2 cleared" title="Firewall Sector">✓</span>
+          <span class="level-clear-dot done" aria-label="Level 3 cleared" title="Core Approach">✓</span>
+          <span class="level-clear-dot done" aria-label="Level 4 cleared" title="Neural Nexus">✓</span>
+          <span class="level-clear-dot done" aria-label="Level 5 cleared" title="Nexus Core">✓</span>
+        </div>
+        <span class="level-clear-label">ALL 5 LEVELS CLEARED</span>
+      </div>
+
+      <!-- Grade badge -->
+      <div class="vic-grade-row">
+        <div class="vic-grade-badge" id="vicGradeBadge" aria-label="Mission grade">S</div>
+        <div class="vic-grade-desc">
+          <strong id="vicGradeTitle">PERFECT RUN</strong>
+          <span id="vicGradeDesc">Elite infiltration agent</span>
+        </div>
+      </div>
+
+      <!-- Stats grid -->
+      <div class="result-stats-grid">
+        <div class="result-stat-card highlight-score full-width">
+          <div class="rsc-left">
+            <span class="rsc-label">FINAL SCORE</span>
+            <strong class="rsc-val score-val" id="vicScore">0</strong>
+          </div>
+          <div class="rsc-score-change" id="vicScoreChange"></div>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">WAVES CLEARED</span>
+          <strong class="rsc-val" id="vicWaves">10</strong>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">ENEMIES DESTROYED</span>
+          <strong class="rsc-val" id="vicKills">0</strong>
+        </div>
+        <div class="result-stat-card">
+          <span class="rsc-label">MAX COMBO</span>
+          <strong class="rsc-val" id="vicMaxCombo">×1</strong>
+        </div>
+        <div class="result-stat-card highlight-gold full-width">
+          <span class="rsc-label">🏆 HIGH SCORE</span>
+          <strong class="rsc-val" id="vicHighScore">0</strong>
+        </div>
+      </div>
+
+      <div class="new-record-banner" id="vicNewRecordBanner" style="display:none" aria-live="assertive">
+        <span>🏆</span> NEW HIGH SCORE!
+      </div>
+
+      <!-- Actions -->
+      <div class="result-actions">
+        <button class="btn-primary pulse-glow" id="vicRetryBtn">
+          <span class="btn-bg"></span>
+          <span class="btn-content">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            PLAY AGAIN
+          </span>
+          <span class="btn-shine"></span>
+        </button>
+        <div class="result-secondary-row">
+          <button class="btn-secondary" id="vicShareBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            SHARE
+          </button>
+          <button class="btn-secondary" id="vicStatsBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            STATS
+          </button>
+        </div>
+        <button class="btn-ghost" id="vicMenuBtn">⌂ MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ STATS MODAL ══════════════════════ -->
+  <div id="statsModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+    <div class="modal-panel glass-panel wide-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="statsTitle">SESSION STATS</h2>
+        <button class="icon-btn close-btn" id="closeStatsBtn" aria-label="Close Stats">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body stats-body">
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="stats-chart-wrap" aria-label="Score by wave">
+          <div class="stats-chart-label">SCORE PROGRESSION</div>
+          <canvas id="statsChart" class="stats-chart" height="80" aria-hidden="true"></canvas>
+        </div>
+        <div class="stats-career">
+          <div class="stats-career-title">CAREER BESTS</div>
+          <div class="stats-career-grid" id="careerGrid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ SHARE MODAL ══════════════════════ -->
+  <div id="shareModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="modal-panel glass-panel share-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="shareTitle">SHARE RESULT</h2>
+        <button class="icon-btn close-btn" id="closeShareBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body share-body">
+        <!-- Visual share card -->
+        <div class="share-card" id="shareCard" aria-label="Share card preview">
+          <div class="share-card-header">
+            <span class="share-card-logo">NEXUS BREACH</span>
+            <span class="share-card-status" id="shareCardStatus">BREACH FAILED</span>
+          </div>
+          <div class="share-card-score" id="shareCardScore">000000</div>
+          <div class="share-card-meta">
+            <span id="shareCardLevel">LEVEL 1</span>
+            <span>·</span>
+            <span id="shareCardWave">WAVE 1</span>
+            <span>·</span>
+            <span id="shareCardKills">0 KILLS</span>
+          </div>
+          <div class="share-card-footer">nexusbreach.game</div>
+        </div>
+
+        <!-- Share text -->
+        <div class="share-text-wrap">
+          <label class="setting-label" for="shareText">SHARE TEXT</label>
+          <textarea class="share-textarea" id="shareText" readonly rows="3"></textarea>
+        </div>
+
+        <!-- Share buttons -->
+        <div class="share-buttons">
+          <button class="share-btn share-copy" id="shareCopyBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            COPY TEXT
+          </button>
+          <button class="share-btn share-twitter" id="shareTwitterBtn" aria-label="Share on X/Twitter">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+            X / TWITTER
+          </button>
+          <button class="share-btn share-native" id="shareNativeBtn" aria-label="Share via device">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            SHARE
+          </button>
+        </div>
+        <div class="share-copy-confirm" id="shareCopyConfirm" style="display:none" aria-live="assertive">✓ Copied to clipboard!</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ ACHIEVEMENT TOAST ══════════════════════ -->
+  <div id="achievementToast" class="achievement-toast" style="display:none" role="alert" aria-live="assertive">
+    <div class="toast-icon" id="toastIcon" aria-hidden="true">🏆</div>
+    <div class="toast-body">
+      <div class="toast-label">ACHIEVEMENT UNLOCKED</div>
+      <div class="toast-name" id="toastName">First Blood</div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ WAVE ANNOUNCEMENT ══════════════════════ -->
+  <div id="waveAnnounce" class="wave-announce" style="display:none" role="alert" aria-live="assertive" aria-atomic="true">
+    <div class="wave-announce-inner">
+      <span class="wave-announce-label">WAVE</span>
+      <span class="wave-announce-num" id="waveAnnounceNum">1</span>
+      <span class="wave-announce-sub" id="waveAnnounceSub">INITIATING...</span>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
