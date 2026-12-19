@@ -60,6 +60,8 @@ http://localhost:8080/tests.html
 - Powerup timer independence (bug fix verification)
 - Wave spawn timer reset (bug fix verification)
 - Finite state machine valid/invalid transitions
+- Level system (wave-to-level mapping)
+- Power level progression (speed, fire rate, bullet stats)
 
 ---
 
@@ -110,7 +112,10 @@ location / {
 | Action | Keyboard | Mouse | Mobile |
 |--------|----------|-------|--------|
 | Move   | WASD / Arrow Keys | — | Left joystick |
+| Move (drag) | Hold + drag mouse anywhere on canvas | Drag finger on canvas | — |
 | Shoot  | SPACE (hold) | Left click (hold) | FIRE button |
+| Afterburner | Hold SHIFT + moving | — | BOOST button |
+| Dash | X key or double-tap direction | — | DASH button |
 | Pause  | P or ESC | Pause button | Pause button |
 
 ---
@@ -127,6 +132,40 @@ location / {
 | Scoring | Double points on wave ≥ 5 |
 | Shields | 3 segments; enemies deal 1 damage (boss: 2) |
 | Post-hit iframes | 1.2 seconds of invincibility after taking damage |
+
+---
+
+## Game Levels
+
+| Level | Name | Waves | Challenge |
+|-------|------|-------|-----------|
+| 1 | OUTER PERIMETER | 1–2 | Drones, basic patterns |
+| 2 | FIREWALL SECTOR | 3–4 | Speeders + faster drones |
+| 3 | CORE APPROACH | 5–6 | First boss + tanks |
+| 4 | NEURAL NEXUS | 7–8 | All types, peak aggression |
+| 5 | NEXUS CORE | 9–10 | Final boss, hardest wave |
+
+---
+
+## Reward System
+
+| Pickup | Effect |
+|--------|--------|
+| ⚡ Rapid Fire | Triple spread bullets for 7s |
+| 💚 Shield | Restore 1 shield segment |
+| 🛡 Invincible | Full invincibility for 7s |
+| 💥 Bomb | Destroy all enemies on screen |
+| ⭐ Star Bonus | ×3 score multiplier for 10s |
+| 💰 Credit | Instant +2000 points |
+| 🔋 Energy Crystal | Full shield restore + 5s invincibility |
+| 🎁 Mystery Box | Random reward (rare: power level up) |
+
+---
+
+## Power Level System
+
+Ship gains a power level every 60 seconds of survival (max level 10).
+Each level increases speed, fire rate, bullet count (1→5), and bullet damage (1→3).
 
 ---
 
@@ -184,6 +223,6 @@ location / {
 - Added: Visible `:focus-visible` keyboard focus rings
 - Added: `prefers-reduced-motion` support
 - Added: Global error boundary
-- Added: Automated test suite (40 assertions across 7 test groups)
+- Added: Automated test suite (62 assertions across 9 test groups)
 - Added: `README.md` and deployment instructions
 - Added: Open Graph meta tags
