@@ -1,0 +1,17 @@
+{
+  "name": "NEXUS BREACH",
+  "short_name": "NEXUS",
+  "description": "Cyber infiltration arcade shooter",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "background_color": "#080B1A",
+  "theme_color": "#080B1A",
+  "orientation": "landscape",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
