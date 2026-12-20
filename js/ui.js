@@ -544,7 +544,7 @@ const UI = (() => {
     const gradeEl    = document.getElementById('vicGradeBadge');
     const gradeTitleEl = document.getElementById('vicGradeTitle');
     const gradeDescEl  = document.getElementById('vicGradeDesc');
-    if (gradeEl)     { gradeEl.textContent = grade.grade; }
+    if (gradeEl)     { gradeEl.textContent = grade.grade; gradeEl.setAttribute('data-grade', grade.grade); }
     if (gradeTitleEl){ gradeTitleEl.textContent = grade.title; }
     if (gradeDescEl) { gradeDescEl.textContent  = grade.desc; }
 
@@ -1061,7 +1061,12 @@ const UI = (() => {
           showLevelIntro(1, () => { GameEngine.resume(); });
         }
       },
-      onWaveComplete:    () => { if (noDamageThisWave) checkAchievement('noDamage'); },
+      onWaveComplete:    () => {
+        if (noDamageThisWave) checkAchievement('noDamage');
+        // Record score at this wave boundary for the stats chart
+        const stats = GameEngine.getStats ? GameEngine.getStats() : null;
+        if (stats) recordWaveScore(stats.wave, stats.score);
+      },
       onGameOver:        result => { showGameOver(result); },
       onVictory:         result => { showVictory(result); },
       onPowerupStart:    showPowerup,
@@ -1111,6 +1116,7 @@ const UI = (() => {
   let _needsLevelIntroOnStart = false;
 
   function restartGame() {
+    recordSessionStart();
     Effects.stopConfetti();
     hidePowerup();
     noDamageThisWave = true;
