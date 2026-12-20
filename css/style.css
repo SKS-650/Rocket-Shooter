@@ -1548,8 +1548,8 @@ body {
   from { opacity: 0; transform: translateX(100%); }
   to   { opacity: 1; transform: translateX(0); }
 }
-.toast-icon { font-size: 1.5rem; }
-.toast-body { display: flex; flex-direction: column; gap: 2px; }
+.toast-icon { font-size: 1.5rem; position: relative; z-index: 1; }
+.toast-body { display: flex; flex-direction: column; gap: 2px; position: relative; z-index: 1; }
 .toast-label {
   font-family: var(--font-display);
   font-size: .5rem;
@@ -2850,6 +2850,7 @@ html:not([data-mode]) body {
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 900;
+  letter-spacing: .05em;
   color: var(--accent-1);
   text-shadow: 0 0 10px color-mix(in srgb, var(--accent-1) 50%, transparent);
   line-height: 1;
@@ -3128,6 +3129,8 @@ html:not([data-mode]) body {
 }
 .stats-chart {
   width: 100%;
+  height: 80px;
+  min-height: 80px;
   display: block;
   border-radius: var(--radius-sm);
   background: rgba(255,255,255,.03);
@@ -3341,3 +3344,107 @@ html:not([data-mode]) body {
   .vic-grade-badge { width: 40px; height: 40px; font-size: 1.1rem; }
   .result-tip { padding: 6px 10px; font-size: .72rem; }
 }
+
+/* ══════════════════════════════════════════════════════════
+   §33  FINAL POLISH — Page-specific visual tweaks
+══════════════════════════════════════════════════════════ */
+
+/* Game Over panel — red-tinted glow on border */
+.gameover-panel {
+  border-color: color-mix(in srgb, var(--accent-hit) 30%, rgba(139,92,246,.25)) !important;
+  box-shadow:
+    0 24px 60px rgba(0,0,0,.85),
+    0 0 40px color-mix(in srgb, var(--accent-hit) 12%, transparent),
+    inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+
+/* Victory panel — green-tinted glow on border */
+.victory-panel {
+  border-color: color-mix(in srgb, var(--accent-ok) 30%, rgba(139,92,246,.25)) !important;
+  box-shadow:
+    0 24px 60px rgba(0,0,0,.85),
+    0 0 40px color-mix(in srgb, var(--accent-ok) 14%, transparent),
+    inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+
+/* Score card: flex row between label+val and change badge */
+.result-stat-card.highlight-score {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.result-stat-card.highlight-score .rsc-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Wave number on pause badge — letter spacing tweak merged into main definition above */
+
+/* Progress bar stages alignment */
+.go-progress-stages span {
+  display: block;
+  text-align: center;
+}
+
+/* Stats chart sizing — full width, fixed height */
+
+/* Share card gradient background update on theme */
+[data-theme="blood"]  .share-card { background: linear-gradient(135deg, #1A0505, #2D0A0A); }
+[data-theme="ocean"]  .share-card { background: linear-gradient(135deg, #030F1A, #071B2E); }
+[data-theme="solar"]  .share-card { background: linear-gradient(135deg, #1A0E00, #2D1A00); }
+[data-theme="matrix"] .share-card { background: linear-gradient(135deg, #030A05, #071A09); }
+
+/* Grade badge colour by grade letter */
+.vic-grade-badge[data-grade="S+"],
+.vic-grade-badge[data-grade="S"] {
+  color: var(--accent-gold);
+  background: color-mix(in srgb, var(--accent-gold) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent-gold) 55%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent-gold) 35%, transparent);
+}
+.vic-grade-badge[data-grade="A+"],
+.vic-grade-badge[data-grade="A"] {
+  color: var(--accent-ok);
+  background: color-mix(in srgb, var(--accent-ok) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent-ok) 55%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-ok) 30%, transparent);
+}
+
+/* Toast body/icon z-index above ::before shimmer — merged into main definitions above */
+
+/* Keyboard shortcut hint */
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: .85em;
+  color: rgba(240,244,255,.5);
+}
+
+/* Light mode overrides for new page elements */
+[data-mode="light"] .share-card        { background: linear-gradient(135deg, #E8EDF8, #D0D8F0); border-color: color-mix(in srgb, var(--accent-1) 25%, transparent); }
+[data-mode="light"] .share-card-score  { color: #0F172A; text-shadow: none; }
+[data-mode="light"] .share-card-logo   { -webkit-text-fill-color: unset; color: var(--accent-1); background: none; }
+[data-mode="light"] .share-textarea    { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.14); color: #334155; }
+[data-mode="light"] .share-btn         { background: rgba(0,0,0,.05) !important; }
+[data-mode="light"] .stats-item        { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+[data-mode="light"] .stats-item-label  { color: #64748B; }
+[data-mode="light"] .stats-item-val    { color: var(--accent-1); }
+[data-mode="light"] .career-item       { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.07); }
+[data-mode="light"] .go-progress       { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+[data-mode="light"] .pause-shield-row  { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+[data-mode="light"] .result-tip        { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.07); color: #334155; }
+[data-mode="light"] kbd               { background: rgba(0,0,0,.07); border-color: rgba(0,0,0,.14); color: #334155; }
+
+/* Machine mode for new elements */
+[data-mode="machine"] .share-card     { background: #000; border-color: rgba(0,255,65,.35); }
+[data-mode="machine"] .share-card-score { color: var(--text-primary); text-shadow: 0 0 10px var(--text-primary); }
+[data-mode="machine"] .stats-item     { background: rgba(0,255,65,.04); border-color: rgba(0,255,65,.12); }
+[data-mode="machine"] .stats-item-val { color: var(--text-primary); }
+[data-mode="machine"] .go-progress    { background: rgba(0,255,65,.04); border-color: rgba(0,255,65,.12); }
+[data-mode="machine"] .result-tip     { background: rgba(0,255,65,.03); border-color: rgba(0,255,65,.1); color: var(--text-secondary); }
+[data-mode="machine"] .vic-grade-badge { color: var(--text-primary); background: rgba(0,255,65,.1); border-color: rgba(0,255,65,.5); box-shadow: 0 0 16px rgba(0,255,65,.3); }
