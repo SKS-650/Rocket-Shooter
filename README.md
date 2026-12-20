@@ -7,15 +7,14 @@ A premium browser-based arcade shooter. No download, no install, no dependencies
 ## Quick Start
 
 ```bash
-# Option A — open directly in browser (Chrome / Edge / Firefox / Safari)
+# Open directly in browser (Chrome / Edge / Firefox / Safari)
 open game-project/index.html
 
-# Option B — local dev server (Python)
-cd game-project
-python -m http.server 8080
+# Local dev server — Python
+cd game-project && python -m http.server 8080
 # → http://localhost:8080
 
-# Option C — local dev server (Node)
+# Local dev server — Node
 npx serve game-project
 # → http://localhost:3000
 ```
@@ -28,82 +27,89 @@ npx serve game-project
 game-project/
 ├── index.html          Main entry point
 ├── tests.html          In-browser test runner
+├── manifest.json       PWA manifest (fullscreen, installable)
+├── README.md
 ├── css/
-│   └── style.css       Complete design system (~800 lines)
-├── js/
-│   ├── audio.js        Web Audio API synthesizer (no audio files needed)
-│   ├── effects.js      Particles, confetti, screen shake, score pops
-│   ├── game.js         Game engine — FSM, physics, collision, rendering
-│   ├── ui.js           UI manager — screens, HUD, achievements, settings
-│   ├── main.js         Bootstrap — tilt, ripples, error boundary
-│   └── tests.js        Automated test suite (run from browser console)
-└── assets/             (reserved for future custom fonts/sounds)
+│   └── style.css       Complete design system (~3400 lines, 33 sections)
+└── js/
+    ├── audio.js        Web Audio API synthesizer (zero audio files)
+    ├── effects.js      Particles, confetti, screen shake, score pops
+    ├── game.js         Game engine — FSM, physics, collision, rendering
+    ├── ui.js           UI manager — all screens, state, callbacks
+    ├── main.js         Bootstrap — tilt, ripples, error boundary
+    └── tests.js        Automated test suite (62 assertions, 9 groups)
 ```
 
 ---
 
-## Running the Test Suite
+## All Game Pages
 
-```
-# In browser console (any page):
-NexusTests.run()
+### Home Screen
+- Animated logo with 3D tilt effect (follows mouse)
+- Live gameplay preview canvas
+- Best score display with animated counter
+- PLAY / HOW TO PLAY / ACHIEVEMENTS buttons
+- Achievement strip (last 6 unlocked)
+- Settings (sound, theme, brightness, difficulty)
 
-# Or open the visual runner:
-http://localhost:8080/tests.html
-```
+### Level Intro Screen *(before each level)*
+- Level number badge with accent colour
+- Level name and description
+- Wave range (e.g. "WAVES 3–4")
+- 5-dot progress indicator showing completed levels
+- **BEGIN LEVEL** button
 
-**Tests cover:**
-- Scoring calculations
-- Collision detection (circleRect algorithm)
-- Difficulty HP scaling
-- Save data versioning & corruption handling
-- Powerup timer independence (bug fix verification)
-- Wave spawn timer reset (bug fix verification)
-- Finite state machine valid/invalid transitions
-- Level system (wave-to-level mapping)
-- Power level progression (speed, fire rate, bullet stats)
+### HUD (during gameplay)
+- Score, Wave, Combo ×multiplier (left)
+- Level name + Shield bar (centre)
+- Power level bar + High score (right)
+- Pause button, Sound toggle
+- Powerup timer bar (Rapid Fire / Invincibility)
+- Floating bonus text (SCREEN CLEAR!, POWER LEVEL UP!, etc.)
 
----
+### Pause Screen
+- Current level name and wave badge
+- Live stats: Score, Power Level, Kills, Wave
+- Shield segment display (mirrors in-game)
+- **RESUME MISSION** / **RESTART** / **SETTINGS** / **ABANDON MISSION**
+- Keyboard hint (ESC / P)
 
-## Deployment
+### Game Over Screen
+- Animated spinning rings (defeat colours)
+- **Progress bar** — shows exactly how far through 10 waves
+- Stage markers (L1–L5) on the bar
+- Stats grid: Final Score, Level Reached, Waves Survived, Enemies Destroyed, Max Combo, High Score
+- New high score banner (animated)
+- Random gameplay tip
+- **RETRY BREACH** / **SHARE** / **STATS** / **MAIN MENU**
 
-### GitHub Pages
-```bash
-git init && git add . && git commit -m "Initial release"
-gh repo create nexus-breach --public --push
-# Enable Pages: Settings → Pages → Deploy from branch → main → /root
-```
+### Victory Screen
+- Animated checkmark with pulsing glow
+- 5 animated level-clear checkmark dots (staggered pop-in)
+- **Grade badge** (D → C → B → A → A+ → S → S+) based on final score
+- Stats: Final Score, Waves Cleared, Enemies Destroyed, Max Combo, High Score
+- **PLAY AGAIN** / **SHARE** / **STATS** / **MAIN MENU**
 
-### Netlify (drag-and-drop)
-Drag the `game-project/` folder to [app.netlify.com/drop](https://app.netlify.com/drop).
+### Stats Modal *(accessible from Game Over and Victory)*
+- 6-cell stats grid: Score, Waves, Kills, Max Combo, Power Level, High Score
+- Bar chart of score progression across waves
+- Career bests: Best Score, Achievements unlocked
 
-### Netlify CLI
-```bash
-npm i -g netlify-cli
-netlify deploy --dir=game-project --prod
-```
+### Share Modal *(accessible from Game Over and Victory)*
+- Visual share card preview (themed, shows score/status/meta)
+- Editable share text with hashtags
+- **COPY TEXT** (clipboard API with fallback)
+- **X / TWITTER** (opens tweet intent)
+- **SHARE** (Web Share API with copy fallback)
 
-### Vercel
-```bash
-npm i -g vercel
-cd game-project && vercel --prod
-```
+### Achievement Toast *(non-blocking notification)*
+- Slides in from top-right on achievement unlock
+- Shows icon + name + "ACHIEVEMENT UNLOCKED" label
+- Auto-dismisses after 3.5 seconds
 
-### Standard static host (Apache/Nginx/CDN)
-Upload the contents of `game-project/` to your web root. No server-side code required.
-
-#### Recommended Nginx config
-```nginx
-location / {
-    root /var/www/nexus-breach;
-    index index.html;
-    gzip on;
-    gzip_types text/html text/css application/javascript;
-    add_header Cache-Control "public, max-age=31536000, immutable";
-    add_header X-Content-Type-Options nosniff;
-    add_header X-Frame-Options SAMEORIGIN;
-}
-```
+### Wave Announcement
+- Full-screen overlay, animates in/out
+- Shows wave number; boss waves show "⚠ BOSS INCOMING" in pink
 
 ---
 
@@ -111,27 +117,12 @@ location / {
 
 | Action | Keyboard | Mouse | Mobile |
 |--------|----------|-------|--------|
-| Move   | WASD / Arrow Keys | — | Left joystick |
-| Move (drag) | Hold + drag mouse anywhere on canvas | Drag finger on canvas | — |
-| Shoot  | SPACE (hold) | Left click (hold) | FIRE button |
+| Move | WASD / Arrow Keys | — | Left joystick |
+| Move (drag) | — | Hold + drag anywhere on canvas | Drag finger on canvas |
+| Shoot | SPACE (hold) | Left click (hold) | FIRE button |
 | Afterburner | Hold SHIFT + moving | — | BOOST button |
 | Dash | X key or double-tap direction | — | DASH button |
-| Pause  | P or ESC | Pause button | Pause button |
-
----
-
-## Game Mechanics
-
-| Feature | Detail |
-|---------|--------|
-| Waves | 10 waves to victory |
-| Enemy types | Drone · Speeder · Tank · Boss |
-| Boss waves | Waves 5 and 10 |
-| Power-ups | ⚡ Rapid Fire · 💚 Shield Restore · 🛡 Invincibility |
-| Difficulty | Normal / Hard / Extreme (affects HP, speed, projectile velocity) |
-| Scoring | Double points on wave ≥ 5 |
-| Shields | 3 segments; enemies deal 1 damage (boss: 2) |
-| Post-hit iframes | 1.2 seconds of invincibility after taking damage |
+| Pause | P or ESC | Pause button | Pause button |
 
 ---
 
@@ -151,21 +142,79 @@ location / {
 
 | Pickup | Effect |
 |--------|--------|
-| ⚡ Rapid Fire | Triple spread bullets for 7s |
+| ⚡ Rapid Fire | Triple spread bullets for 7 s |
 | 💚 Shield | Restore 1 shield segment |
-| 🛡 Invincible | Full invincibility for 7s |
-| 💥 Bomb | Destroy all enemies on screen |
-| ⭐ Star Bonus | ×3 score multiplier for 10s |
-| 💰 Credit | Instant +2000 points |
-| 🔋 Energy Crystal | Full shield restore + 5s invincibility |
-| 🎁 Mystery Box | Random reward (rare: power level up) |
+| 🛡 Invincible | Full invincibility for 7 s |
+| 💥 Bomb | Destroy all enemies on screen instantly |
+| ⭐ Star Bonus | ×3 score multiplier for 10 s |
+| 💰 Credit | Instant +2,000 points |
+| 🔋 Energy Crystal | Full shield restore + 5 s invincibility |
+| 🎁 Mystery Box | Random reward (rare: immediate power level up) |
 
 ---
 
 ## Power Level System
 
-Ship gains a power level every 60 seconds of survival (max level 10).
-Each level increases speed, fire rate, bullet count (1→5), and bullet damage (1→3).
+Ship gains a power level every 60 seconds of survival (max level 10). Each level increases speed, fire rate, bullet count (1→5), and bullet damage (1→3). The HUD power bar shows progress toward the next level.
+
+---
+
+## Victory Grades
+
+| Score | Grade | Title |
+|-------|-------|-------|
+| 150,000+ | S+ | Legendary Run |
+| 100,000+ | S  | Perfect Run |
+| 70,000+  | A+ | Expert Breach |
+| 50,000+  | A  | Skilled Operator |
+| 30,000+  | B  | Solid Mission |
+| 10,000+  | C  | Breach Complete |
+| 0+       | D  | Narrow Victory |
+
+---
+
+## Themes & Brightness
+
+**5 colour themes** — Cyber Purple, Blood Red, Ocean Depths, Solar Flare, Matrix Green  
+**3 brightness modes** — 🌙 Dark (default) · ☀️ Light · ⚙️ Machine (high-contrast green-on-black)
+
+All settings persist via `localStorage`.
+
+---
+
+## Running the Test Suite
+
+```bash
+# Browser — open tests.html and click "RUN ALL TESTS"
+open game-project/tests.html
+
+# Node.js
+node -e "const fs=require('fs');let c=fs.readFileSync('game-project/js/tests.js','utf8');c+=';const r=NexusTests.run();process.exit(r.failed>0?1:0);';eval(c);"
+```
+
+**Tests cover (62 assertions, 9 groups):**
+- Scoring calculations
+- Collision detection (circleRect)
+- Difficulty HP scaling
+- Save data versioning & corruption handling
+- Powerup timer independence
+- Wave spawn timer reset
+- FSM state transitions
+- Level system (wave→level mapping)
+- Power level progression
+
+---
+
+## Deployment
+
+| Platform | Command |
+|----------|---------|
+| **GitHub Pages** | Push to `main`, enable Pages on `/root` |
+| **Netlify** | Drag `game-project/` to [app.netlify.com/drop](https://app.netlify.com/drop) |
+| **Vercel** | `cd game-project && vercel --prod` |
+| **Static host** | Upload `game-project/` contents to web root |
+
+No build step. No bundler. No server required.
 
 ---
 
@@ -173,56 +222,47 @@ Each level increases speed, fire rate, bullet count (1→5), and bullet damage (
 
 | Browser | Version | Status |
 |---------|---------|--------|
-| Chrome  | 90+     | ✅ Full support |
-| Edge    | 90+     | ✅ Full support |
-| Firefox | 88+     | ✅ Full support |
-| Safari  | 14+     | ✅ Full support |
-| iOS Safari | 14+ | ✅ Touch controls |
-
----
-
-## Architecture Notes
-
-- **No frameworks, no build step, no bundler.** Pure HTML5/CSS3/ES6 Vanilla JS.
-- **Audio is entirely synthesised** via the Web Audio API — no audio file assets.
-- **Save system** uses `localStorage` with schema versioning (`SAVE_VERSION = 2`). Corrupt or old-version saves are reset gracefully without throwing.
-- **Finite State Machine** in `game.js` prevents invalid state transitions (e.g. resuming a game that was never paused).
-- **Tab visibility** (`visibilitychange`) automatically pauses the game when the tab is hidden.
-- **O(n) particle connection** via spatial grid bucketing replaces the original O(n²) algorithm.
+| Chrome  | 90+ | ✅ Full |
+| Edge    | 90+ | ✅ Full |
+| Firefox | 88+ | ✅ Full |
+| Safari  | 14+ | ✅ Full |
+| iOS Safari | 14+ | ✅ Touch |
 
 ---
 
 ## Known Limitations
 
-- Audio requires a user interaction to initialise (browser autoplay policy). The first click on any button unlocks audio — no manual step needed from the player.
-- On iOS, audio may be quieter due to system-level media volume settings.
-- The game does not support multiplayer or server-side leaderboards (by design — fully client-side).
+- Audio requires a first user interaction (browser autoplay policy). The first button click unlocks it automatically.
+- `Web Share API` only available in secure contexts (HTTPS or localhost).
+- `navigator.clipboard` requires HTTPS in most browsers; falls back to `execCommand('copy')`.
 
 ---
 
 ## Changelog
 
-### v2.0 (Production Release)
-- Fixed: `Object.assign` dead code in `game.js:init()` (callbacks were silently dropped)
-- Fixed: `spawnTimer` never reset between waves — caused all wave 2+ enemies to spawn instantly
-- Fixed: Powerup elapsed timer double-decremented when two powerups were active simultaneously
-- Fixed: `powerupDrops.splice` inside `forEach` caused index corruption on multi-drop
-- Fixed: `checkWaveComplete` could fire multiple times via race condition
-- Fixed: `hitFlash` created unbounded DOM elements under rapid fire hits
-- Fixed: `initHomeParticles` stacked multiple `resize` listeners on menu re-entry
-- Fixed: O(n²) particle connection loop replaced with O(n) spatial grid
-- Fixed: `confirm()` replaced with non-blocking custom dialog
-- Fixed: `restartGame` could stack bg oscillators (stopBg now synchronous before restart)
-- Fixed: `notifyBossKill` / `notifyNoDamageWave` were exported but never called — now wired to game callbacks
-- Added: Separate music volume control (bg music was previously unaffected by sfxVolume slider)
-- Added: `visibilitychange` auto-pause
-- Added: Finite State Machine for game states
-- Added: Save data versioning (v2 schema)
-- Added: Custom confirm dialog
-- Added: `aria-*` accessibility attributes throughout
-- Added: Visible `:focus-visible` keyboard focus rings
-- Added: `prefers-reduced-motion` support
-- Added: Global error boundary
-- Added: Automated test suite (62 assertions across 9 test groups)
-- Added: `README.md` and deployment instructions
-- Added: Open Graph meta tags
+### v5.0 (Current)
+- Added fully operational **Game Over page** with progress bar, tip, Share button, Stats button, max combo
+- Added fully operational **Victory page** with grade badge (S+/S/A+/A/B/C/D), level clear dots, Share, Stats
+- Added fully operational **Pause page** with shield display, power level, settings access, keyboard hint
+- Added **Stats Modal** with 6-stat grid, wave score chart, career bests
+- Added **Share Modal** with visual card preview, copy, Twitter/X, Web Share API
+- Added session tracking: max combo, score-by-wave for chart, session start time
+- Victory grades computed from final score
+- Game Over progress bar shows wave/10 position with level stage markers
+- Random gameplay tips on game over
+- Grade badge colour-coded (gold=S, green=A, cyan=default)
+- All pages work in Dark / Light / Machine brightness modes
+
+### v4.0
+- 5 game levels with intros and transitions
+- Drag-to-move on mouse and touch
+- Power level progression (1→10 over 60 s intervals)
+- 5 new pickup types (Bomb, Star, Credit, Energy, Mystery)
+- Wave clear bonuses, survival bonuses, combo multiplier
+- PWA manifest, favicon, full accessibility pass
+
+### v3.0
+- Production bug fixes (16 bugs fixed)
+- Multi-theme system (5 themes), 3 brightness modes
+- CSS brightness modes (dark/light/machine)
+- Automated test suite (62 assertions)
