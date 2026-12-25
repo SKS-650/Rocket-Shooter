@@ -1375,6 +1375,8 @@ body {
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   animation: fadeIn .3s ease both;
   padding: 20px;
+  overflow-y: auto;
+  padding-top: max(20px, env(safe-area-inset-top, 20px));
 }
 
 /* ── Force dark glass on ALL panels inside overlays
@@ -2757,6 +2759,8 @@ html:not([data-mode]) body {
   border: 2px solid color-mix(in srgb, var(--accent-ok) 55%, transparent);
   color: var(--accent-ok);
   animation: levelClearPop .5s cubic-bezier(.34,1.56,.64,1) both;
+  cursor: default;
+  position: relative;
 }
 .level-clear-dot:hover {
   transform: scale(1.18);
@@ -3073,7 +3077,7 @@ html:not([data-mode]) body {
 }
 
 /* gameover-panel / victory-panel size tuning */
-.gameover-panel, .victory-panel { max-width: 480px; }
+.gameover-panel, .victory-panel { max-width: 480px; animation-delay: .05s; }
 
 /* Force these panels dark in all modes */
 .overlay-screen .gameover-panel,
@@ -3448,3 +3452,118 @@ kbd {
 [data-mode="machine"] .go-progress    { background: rgba(0,255,65,.04); border-color: rgba(0,255,65,.12); }
 [data-mode="machine"] .result-tip     { background: rgba(0,255,65,.03); border-color: rgba(0,255,65,.1); color: var(--text-secondary); }
 [data-mode="machine"] .vic-grade-badge { color: var(--text-primary); background: rgba(0,255,65,.1); border-color: rgba(0,255,65,.5); box-shadow: 0 0 16px rgba(0,255,65,.3); }
+
+/* ══════════════════════════════════════════════════════════
+   §34  FINAL PRODUCTION POLISH
+   Complete post-game page visual completeness
+══════════════════════════════════════════════════════════ */
+
+/* ── Full-width score card flex layout fix ── */
+.result-stat-card.full-width {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.result-stat-card.full-width .rsc-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ── Game over animated defeat particles ── */
+.status-icon-particles { display: none; } /* reserved for future canvas FX */
+
+/* ── Go-progress track wrapper — defined in §29, properties added inline ── */
+
+/* ── Responsive: stack secondary buttons vertically on tiny screens ── */
+@media (max-width: 360px) {
+  .result-secondary-row  { grid-template-columns: 1fr; }
+  .pause-secondary-row   { grid-template-columns: 1fr; }
+  .result-stats-grid     { grid-template-columns: 1fr; }
+}
+
+/* ── Overlay panel: scroll on very short screens, centred when tall enough ── */
+@media (max-height: 699px) {
+  .overlay-screen {
+    align-items: flex-start;
+    overflow-y: auto;
+    padding-top: max(16px, env(safe-area-inset-top, 16px));
+  }
+}
+@media (min-height: 700px) {
+  .overlay-screen {
+    align-items: center;
+    overflow-y: visible;
+  }
+}
+
+/* ── Smooth entrance animation for result panels ── */
+.gameover-panel { animation-delay: .05s; }
+.victory-panel  { animation-delay: .05s; }
+
+/* ── Score value counter animation ── */
+@keyframes scoreCountUp {
+  from { opacity: .4; transform: scale(.9); }
+  to   { opacity: 1;  transform: scale(1); }
+}
+.rsc-val.score-val { animation: scoreCountUp .5s cubic-bezier(.4,0,.2,1) .3s both; }
+
+/* ── Victory level clear dots: tooltip on hover ── */
+.level-clear-dot::after {
+  content: attr(title);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: .42rem;
+  letter-spacing: .1em;
+  color: rgba(240,244,255,.7);
+  background: rgba(8,11,26,.95);
+  border: 1px solid rgba(255,255,255,.1);
+  padding: 3px 8px;
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+  z-index: 10;
+}
+.level-clear-dot:hover::after { opacity: 1; }
+
+/* ── Stats chart responsive ── */
+@media (max-width: 480px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ── Share card: mobile text size ── */
+@media (max-width: 380px) {
+  .share-card-score { font-size: 1.5rem; }
+}
+
+/* ── Overlay screen: constrain panel width on ultra-wide ── */
+.overlay-screen > .result-panel,
+.overlay-screen > .pause-panel {
+  width: 100%;
+}
+
+/* ── Ensure glass-panel children of overlay always dark ── */
+.overlay-screen .pause-panel,
+.overlay-screen .result-panel,
+.overlay-screen .level-intro-panel {
+  background: rgba(8,11,26,.96) !important;
+  border-color: rgba(139,92,246,.28) !important;
+}
+
+/* ── Print: hide everything game-related ── */
+@media print {
+  #gameScreen, .overlay-screen, .modal-overlay,
+  .achievement-toast, .wave-announce,
+  .powerup-bar, .mobile-controls,
+  .particle-canvas, .scanline-overlay, .grid-bg { display: none !important; }
+  #homeScreen { display: block !important; }
+  body { background: white !important; color: black !important; }
+}
