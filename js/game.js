@@ -110,6 +110,9 @@ const GameEngine = (() => {
 
   let wave = 1, score = 0, kills = 0;
   let difficulty = 'normal';
+  let firstWave = 1, lastWave = TOTAL_WAVES;
+  let loadout = { health: 3, speed: 1, damage: 1, weapon: { damage: 1, cooldown: 1, projectiles: 1, speed: 1 }, upgrades: { hull: 0, weapons: 0, shields: 0, special: 0 } };
+  let runOptions = null;
   let particlesEnabled = true;
 
   // Ship power progression
@@ -161,12 +164,22 @@ const GameEngine = (() => {
   let _resizeBound = null, _visibilityBound = null;
 
   /* ─── PUBLIC API ────────────────────────────────────────────────── */
-  function init(callbacks, diff) {
+  function init(callbacks, diff, options) {
     if (gameState !== State.IDLE) stop();
     canvas     = document.getElementById('gameCanvas');
     if (!canvas) { console.error('[GameEngine] #gameCanvas not found'); return; }
     ctx        = canvas.getContext('2d');
     difficulty = diff || 'normal';
+    const requestedLoadout = (options && options.loadout) || {};
+    loadout = {
+      health: 3, speed: 1, damage: 1,
+      weapon: { damage: 1, cooldown: 1, projectiles: 1, speed: 1, ...(requestedLoadout.weapon || {}) },
+      ...requestedLoadout,
+      upgrades: { hull: 0, weapons: 0, shields: 0, special: 0, ...(requestedLoadout.upgrades || {}) },
+    };
+    runOptions = options || null;
+    firstWave = Math.max(1, Math.min(TOTAL_WAVES, (runOptions && runOptions.startWave) || 1));
+    lastWave = Math.max(firstWave, Math.min(TOTAL_WAVES, (runOptions && runOptions.endWave) || TOTAL_WAVES));
     CB         = callbacks || {};
     _resizeBound     = resize;
     _visibilityBound = onVisibilityChange;
@@ -208,10 +221,27 @@ const GameEngine = (() => {
     CB = {};
   }
 
+  /* Complete a run without losing the UI callback. `stop()` deliberately
+     clears callbacks to prevent stale game instances from updating the UI,
+     so terminal callbacks must be captured before teardown. */
+  function finishRun(callbackName, result, delay) {
+    const callbacks = CB;
+    setTimeout(() => {
+      // A user may have returned to the menu or started another run while
+      // the defeat/victory animation was playing.
+      if (gameState === State.IDLE) return;
+      stop();
+      const callback = callbacks[callbackName];
+      if (typeof callback === 'function') callback(result);
+    }, delay);
+  }
+
   function restart(diff) {
+    const callbacks = CB;
+    const options = runOptions;
     stop();
     if (diff) difficulty = diff;
-    setTimeout(() => { reset(); start(); }, 50);
+    setTimeout(() => { init(callbacks, difficulty, options); start(); }, 50);
   }
 
   /* ─── RESIZE ────────────────────────────────────────────────────── */
@@ -239,7 +269,7 @@ const GameEngine = (() => {
 
   /* ─── RESET ─────────────────────────────────────────────────────── */
   function reset() {
-    wave = 1; score = 0; kills = 0;
+    wave = firstWave; score = 0; kills = 0;
     combo = 1; comboTimer = 0;
     powerLevel = 0; powerTimer = 0;
     survivalTimer = 0; noDamageThisWave = true;
@@ -255,7 +285,7 @@ const GameEngine = (() => {
     spawnStars();
     createPlayer();
     if (CB.onShieldUpdate)  CB.onShieldUpdate(player.shields);
-    if (CB.onShieldReset)   CB.onShieldReset(player.shields);
+    if (CB.onShieldReset)   CB.onShieldReset(player.shields, player.maxShields);
     if (CB.onScoreUpdate)   CB.onScoreUpdate(score);
     if (CB.onWaveUpdate)    CB.onWaveUpdate(wave);
     if (CB.onPowerupEnd)    CB.onPowerupEnd();
@@ -276,12 +306,15 @@ const GameEngine = (() => {
 
   /* ─── PLAYER ────────────────────────────────────────────────────── */
   function createPlayer() {
+    const maxShields = Math.max(1, Math.round((loadout.health || SHIP_BASE.maxShields) +
+      (loadout.upgrades.hull || 0) + (loadout.upgrades.shields || 0)));
     player = {
       x: W / 2, y: H - 90,
       w: 36, h: 44,
       vx: 0, vy: 0,
       angle: 0, bankAngle: 0,
-      shields: SHIP_BASE.maxShields,
+      shields: maxShields,
+      maxShields,
       invincible: false, iframes: 0, thrustAnim: 0,
       boosting: false, boostGlow: 0,
       dashing: false, dashTimer: 0, dashCooldown: 0, dashDX: 0, dashDY: 0,
@@ -307,16 +340,22 @@ const GameEngine = (() => {
 
   function buildWave(waveNum) {
     spawnQueue = []; spawnTimer = 0;
-    const isBossWave = waveNum % 5 === 0;
+    const missionEnemies = Array.isArray(runOptions && runOptions.enemyTypes)
+      ? runOptions.enemyTypes.filter(type => ['drone', 'speeder', 'tank'].includes(type))
+      : null;
+    const enemyTypes = missionEnemies && missionEnemies.length ? missionEnemies : ['drone', 'speeder', 'tank'];
+    const isBossWave = runOptions ? Boolean(runOptions.bossName) : waveNum % 5 === 0;
     if (isBossWave) {
       spawnQueue.push({ type: 'boss', delay: 0 });
       const flank = 4 + Math.floor(waveNum / 5);
-      for (let i = 0; i < flank; i++) spawnQueue.push({ type: 'drone', delay: i * 400 + 1500 });
+      for (let i = 0; i < flank; i++) {
+        spawnQueue.push({ type: enemyTypes[i % enemyTypes.length], delay: i * 400 + 1500 });
+      }
       AudioEngine.playBossAlarm();
     } else {
-      const droneCnt   = 4 + waveNum * 2;
-      const speederCnt = Math.max(0, waveNum - 2);
-      const tankCnt    = Math.max(0, Math.floor((waveNum - 3) / 2));
+      const droneCnt   = enemyTypes.includes('drone') ? 4 + waveNum * 2 : 0;
+      const speederCnt = enemyTypes.includes('speeder') ? Math.max(2, waveNum - 1) : 0;
+      const tankCnt    = enemyTypes.includes('tank') ? Math.max(1, Math.floor((waveNum + 1) / 3)) : 0;
       let delay = 0;
       for (let i = 0; i < droneCnt; i++)   { spawnQueue.push({ type: 'drone',   delay }); delay += 300; }
       for (let i = 0; i < speederCnt; i++) { spawnQueue.push({ type: 'speeder', delay }); delay += 350; }
@@ -326,7 +365,7 @@ const GameEngine = (() => {
 
   /* ─── ENEMY FACTORY ─────────────────────────────────────────────── */
   function createEnemy(type) {
-    const dm = { normal: 1, hard: 1.4, extreme: 2 }[difficulty] || 1;
+    const dm = { easy: .75, normal: 1, hard: 1.4, nightmare: 2, extreme: 2 }[difficulty] || 1;
     const hp = Math.ceil((BASE_ENEMY_HP[type] || 1) * (1 + (wave - 1) * 0.15 * dm));
     const base = { type, hp, maxHp: hp, hitTimer: 0, active: true, scoreVal: SCORE_VALUES[type] || 100 };
     switch (type) {
@@ -344,7 +383,8 @@ const GameEngine = (() => {
           shootInterval: 1400, shootTimer: 500, col: C.blue };
       case 'boss':
         return { ...base, x: W / 2, y: -80, w: 70, h: 70, vx: 1.2 + wave * 0.05 * dm, vy: 0.4,
-          phase: 0, shootInterval: 800, shootTimer: 1000, targetY: 90, col: C.pink };
+          phase: 0, shootInterval: 800, shootTimer: 1000, targetY: 90, col: C.pink,
+          name: (runOptions && runOptions.bossName) || 'NEXUS CORE' };
     }
   }
 
@@ -429,7 +469,7 @@ const GameEngine = (() => {
         break;
 
       case 'shield':
-        player.shields = Math.min(player.shields + 1, SHIP_BASE.maxShields);
+        player.shields = Math.min(player.shields + 1, player.maxShields);
         if (CB.onShieldUpdate) CB.onShieldUpdate(player.shields);
         break;
 
@@ -473,7 +513,7 @@ const GameEngine = (() => {
         break;
 
       case 'energy':
-        player.shields = SHIP_BASE.maxShields;
+        player.shields = player.maxShields;
         activePowerup.invincible = 5000;
         player.invincible = true;
         player.shieldRegenTimer = 0;
@@ -648,14 +688,15 @@ const GameEngine = (() => {
 
     /* ── Afterburner ── */
     player.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && ilen > 0.1;
-    const topSpeed = player.boosting ? pow.boostSpeed : pow.maxSpeed;
+    const shipSpeed = loadout.speed || 1;
+    const topSpeed = (player.boosting ? pow.boostSpeed : pow.maxSpeed) * shipSpeed;
     player.boostGlow = player.boosting
       ? Math.min(player.boostGlow + dt * 0.006, 1)
       : Math.max(player.boostGlow - dt * 0.004, 0);
 
     /* ── Physics ── */
-    player.vx += inputX * pow.accel * f;
-    player.vy += inputY * pow.accel * f;
+    player.vx += inputX * pow.accel * shipSpeed * f;
+    player.vy += inputY * pow.accel * shipSpeed * f;
     const spd = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
     if (spd > topSpeed) { player.vx = (player.vx / spd) * topSpeed; player.vy = (player.vy / spd) * topSpeed; }
     player.vx *= Math.pow(SHIP_BASE.friction, f);
@@ -687,7 +728,9 @@ const GameEngine = (() => {
        Keyboard: Space or fireBtn held.
     */
     shootCooldown -= dt;
-    const cooldown = activePowerup.rapidFire > 0 ? 90 : pow.fireCooldown;
+    const weaponCooldown = Number(loadout.weapon && loadout.weapon.cooldown) || 1;
+    const coreCooling = Math.max(.65, 1 - (loadout.upgrades.special || 0) * .04);
+    const cooldown = (activePowerup.rapidFire > 0 ? 90 : pow.fireCooldown) * weaponCooldown * coreCooling;
     if ((isDragging || keys['Space']) && shootCooldown <= 0) {
       fireBullet(pow);
       shootCooldown = cooldown;
@@ -702,11 +745,11 @@ const GameEngine = (() => {
     if (player.iframes > 0) player.iframes -= dt;
 
     /* ── Shield recharge ── */
-    if (player.shields < SHIP_BASE.maxShields) {
+    if (player.shields < player.maxShields) {
       player.shieldRegenTimer += dt;
       if (player.shieldRegenTimer >= SHIP_BASE.shieldRegen) {
         player.shieldRegenTimer = 0;
-        player.shields = Math.min(player.shields + 1, SHIP_BASE.maxShields);
+        player.shields = Math.min(player.shields + 1, player.maxShields);
         if (CB.onShieldUpdate) CB.onShieldUpdate(player.shields);
         spawnExplosion(player.x, player.y, 8, C.green);
       }
@@ -1019,12 +1062,11 @@ const GameEngine = (() => {
 
       if (CB.onWaveComplete) CB.onWaveComplete();
 
-      if (wave >= TOTAL_WAVES) {
+      if (wave >= lastWave) {
         setState(State.ENDING);
-        setTimeout(() => {
-          if (gameState === State.IDLE) return;
-          stop();
-          if (CB.onVictory) CB.onVictory({ score, wave, kills });
+        finishRun('onVictory', {
+          score, wave, kills, powerLevel: powerLevel + 1,
+          maxShields: player ? player.maxShields : 0,
         }, 1500);
       } else {
         setState(State.WAVE_TRANS);
@@ -1053,11 +1095,13 @@ const GameEngine = (() => {
       angle = player.angle - Math.PI / 2;
     }
 
-    const bulletSpeed = 11 + powerLevel * 0.3;
+    const weapon = loadout.weapon || {};
+    const bulletSpeed = (11 + powerLevel * 0.3) * (Number(weapon.speed) || 1);
     const muzzleX = player.x + Math.cos(angle) * 22;
     const muzzleY = player.y + Math.sin(angle) * 22;
-    const dmg     = pow.bulletDmg;
-    const count   = activePowerup.rapidFire > 0 ? Math.min(pow.bulletCount + 2, 5) : pow.bulletCount;
+    const dmg     = pow.bulletDmg * (loadout.damage || 1) * (Number(weapon.damage) || 1) * (1 + (loadout.upgrades.weapons || 0) * .1);
+    const baseCount = Math.min(pow.bulletCount + Math.max(0, (Number(weapon.projectiles) || 1) - 1), 5);
+    const count   = activePowerup.rapidFire > 0 ? Math.min(baseCount + 2, 5) : baseCount;
 
     if (count === 1) {
       bullets.push({ x: muzzleX, y: muzzleY, vx: Math.cos(angle) * bulletSpeed, vy: Math.sin(angle) * bulletSpeed, active: true, dmg, col: C.cyan });
@@ -1121,10 +1165,9 @@ const GameEngine = (() => {
     if (animId) { cancelAnimationFrame(animId); animId = null; }
     AudioEngine.playGameOver();
     if (player) spawnExplosion(player.x, player.y, 55, C.pink);
-    setTimeout(() => {
-      if (gameState === State.IDLE) return;
-      stop();
-      if (CB.onGameOver) CB.onGameOver({ score, wave, kills });
+    finishRun('onGameOver', {
+      score, wave, kills, powerLevel: powerLevel + 1,
+      maxShields: player ? player.maxShields : 0,
     }, 800);
   }
 
@@ -1387,7 +1430,7 @@ const GameEngine = (() => {
     ctx.fillRect(-bw/2,42,bw*pct,bh);
     ctx.strokeStyle='rgba(255,255,255,.2)'; ctx.lineWidth=1; ctx.strokeRect(-bw/2,42,bw,bh);
     ctx.font="bold 9px 'Orbitron',monospace"; ctx.fillStyle=c; ctx.textAlign='center';
-    ctx.fillText('NEXUS CORE',0,58);
+    ctx.fillText(e.name || 'NEXUS CORE', 0, 58);
   }
 
   function drawHpBar(e, x, y, w) {
@@ -1722,6 +1765,7 @@ const GameEngine = (() => {
       score, wave, kills, combo,
       powerLevel: powerLevel + 1,
       shields: player ? Math.max(0, player.shields) : 0,
+      maxShields: player ? player.maxShields : 0,
       state: gameState,
       pauseTime: Math.round(pauseTimer),
     };
