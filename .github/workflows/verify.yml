@@ -1,0 +1,22 @@
+name: Verify static game
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate release files and UI wiring
+        run: node scripts/verify-release.js
+      - name: Run gameplay unit tests
+        run: >-
+          node -e "const fs=require('fs');let code=fs.readFileSync('js/tests.js','utf8');code+=';const r=NexusTests.run();process.exit(r.failed?1:0)';eval(code);"
