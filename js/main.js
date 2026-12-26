@@ -25,7 +25,17 @@
     initLogoTilt();
     if (!prefersReducedMotion) initRippleEffects();
     animateHomeScore();
+    registerServiceWorker();
   });
+
+  /* File previews remain supported. Offline installation needs a secure
+     origin (HTTPS or localhost), which is required by service workers. */
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    navigator.serviceWorker.register('./service-worker.js').catch(error => {
+      console.warn('[NEXUS BREACH] Offline cache registration failed:', error);
+    });
+  }
 
   /* ─── 3D LOGO TILT ──────────────────────────────────────────────── */
   function initLogoTilt() {
