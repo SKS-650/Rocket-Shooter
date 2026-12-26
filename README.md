@@ -4,18 +4,18 @@
 ### *Cyber Infiltration Protocol*
 
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-22C55E?style=for-the-badge&logo=checkmarx)](.)
-[![Version](https://img.shields.io/badge/Version-5.0-8B5CF6?style=for-the-badge)](.)
-[![Tests](https://img.shields.io/badge/Tests-62%2F62%20PASS-06B6D4?style=for-the-badge)](.)
+[![Version](https://img.shields.io/badge/Version-6.0-8B5CF6?style=for-the-badge)](.)
+[![Tests](https://img.shields.io/badge/Tests-67%2F67%20PASS-06B6D4?style=for-the-badge)](.)
 [![No Deps](https://img.shields.io/badge/Dependencies-Zero-FBBF24?style=for-the-badge)](.)
 [![Mobile](https://img.shields.io/badge/Mobile-Ready-EC4899?style=for-the-badge)](.)
 
 **A premium AAA-quality browser arcade shooter.**
-Fight through 5 cyber-infiltration levels, defeat bosses, and breach the Nexus Core.
-No download · No install · No backend · Pure HTML5 + CSS3 + Vanilla JS.
+Fight through 10 authored space-combat missions, unlock ships and weapons, and stop the Nexus Collapse.
+No backend · Pure HTML5 + CSS3 + Vanilla JS. Installable on supported browsers.
 
 ```
   ⚡ POWER UP OVER TIME   💥 COMBO MULTIPLIERS   🏆 12 ACHIEVEMENTS
-  🎯 DRAG-TO-MOVE SHIP    🌊 10 WAVES / 5 LEVELS  🎮 FULL MOBILE SUPPORT
+  🎯 DRAG-TO-MOVE SHIP    🌊 10 CAMPAIGN MISSIONS  🎮 FULL MOBILE SUPPORT
 ```
 
 </div>
@@ -80,7 +80,7 @@ nexus-breach/
     ├── game.js             ← Game engine: FSM · physics · collision · rendering
     ├── ui.js               ← All screens, state management, callbacks
     ├── main.js             ← Bootstrap: tilt · ripples · error boundary
-    └── tests.js            ← 62 automated assertions across 9 test groups
+    └── tests.js            ← 67 automated assertions across 10 test groups
 ```
 
 ---
@@ -158,11 +158,11 @@ nexus-breach/
 | Element | Description |
 |---------|-------------|
 | 🔴 Defeat Icon | Animated spinning rings (red) |
-| 📊 Progress Bar | Visual wave/10 tracker with L1–L5 stage markers |
+| 📊 Progress Bar | Visual campaign tracker with 10 mission markers |
 | 💯 Final Score | Full-width highlight card with NEW BEST badge |
 | 🗂️ Stats Grid | Level · Waves · Enemies · Max Combo · High Score |
 | 💡 Random Tip | One of 10 gameplay tips |
-| 🔄 RETRY BREACH | Restart immediately |
+| 🔄 RETRY MISSION | Restart immediately |
 | 📤 SHARE | Share result card |
 | 📈 STATS | Full session stats |
 | ⌂ MAIN MENU | Return home |
@@ -171,7 +171,7 @@ nexus-breach/
 | Element | Description |
 |---------|-------------|
 | 🟢 Victory Icon | Animated checkmark with green pulse |
-| ✓✓✓✓✓ Level Dots | Staggered pop-in for all 5 cleared levels |
+| ✓ Mission Status | Completed mission and unlocked next-sector feedback |
 | 🏅 Grade Badge | S+/S/A+/A/B/C/D based on score |
 | 💯 Final Score | Full-width highlight card |
 | 🗂️ Stats Grid | Waves · Enemies · Max Combo · High Score |
@@ -186,6 +186,16 @@ nexus-breach/
 | 📦 6-Cell Grid | Score · Waves · Kills · Max Combo · Power Level · High Score |
 | 📈 Bar Chart | Canvas chart of score progression across waves |
 | 🏆 Career Bests | All-time high score · Achievements count |
+
+### 🛠️ Command Decks
+| Deck | Functional scope |
+|------|------------------|
+| Mission Select | Starts any unlocked authored mission |
+| Spacecraft Hangar | Purchases and equips six stat-distinct ships |
+| Weapon Arsenal | Purchases and equips four weapons with real firing modifiers |
+| Upgrade Center | Applies hull, weapon, shield, and energy-core upgrades |
+| Pilot Statistics | Shows saved rank, credits, unlocks, achievements, and high score |
+| Credits | Documents the local audio, typography, and asset approach |
 
 ### 📤 Share Modal
 | Element | Description |
@@ -420,7 +430,7 @@ node -e "
 "
 ```
 
-### Test Coverage — 62 Assertions / 9 Groups
+### Test Coverage — 67 Assertions / 10 Groups
 
 | # | Group | Assertions | Covers |
 |---|-------|-----------|--------|
@@ -555,6 +565,13 @@ const TOTAL_WAVES = 10;          // change to adjust game length
 
 ## 📝 Changelog
 
+### v6.1 — Campaign Flow & Loadout Completion
+- Added a complete game-over/retry/share/stats flow and next-mission transition.
+- Added Continue, Weapon Arsenal, Pilot Statistics, and Credits command-deck pages.
+- Connected mission enemy mixes and named guardian encounters to gameplay.
+- Added persistent weapon selection, validated profile migrations, and replay rewards reduced after first clear.
+- Fixed result-modal closing and shield displays for high-hull ships/upgrades.
+
 ### v5.0 — Post-Game Pages + Production Polish
 - ✨ Game Over screen: progress bar, tip system, Share, Stats buttons
 - ✨ Victory screen: grade badge (S+→D), animated level-clear dots
@@ -577,7 +594,7 @@ const TOTAL_WAVES = 10;          // change to adjust game length
 ### v3.0 — Multi-Theme + Bug Fixes
 - 🐛 16 production bugs fixed (FSM, collision, audio)
 - ✨ 5 colour themes
-- ✨ Automated test suite (62 assertions)
+- ✨ Automated test suite (67 assertions)
 - ✨ Mobile controls: BOOST, DASH, joystick aiming
 
 ### v2.0 — Production Architecture
