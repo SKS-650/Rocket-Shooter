@@ -15,8 +15,9 @@
  *  - Wave spawn timer reset        (2 assertions)
  *  - Level system                  (9 assertions)
  *  - Power level progression       (7 assertions)
+ *  - Campaign and arsenal content  (5 assertions)
  *
- *  Total: 62 assertions across 9 test groups
+ *  Total: 67 assertions across 10 test groups
  */
 
 const NexusTests = (() => {
@@ -102,7 +103,7 @@ const NexusTests = (() => {
     console.group('Difficulty Scaling');
 
     function calcHp(baseHp, wave, difficulty) {
-      const dm = { normal: 1, hard: 1.4, extreme: 2 }[difficulty] || 1;
+      const dm = { easy: .75, normal: 1, hard: 1.4, nightmare: 2 }[difficulty] || 1;
       return Math.ceil(baseHp * (1 + (wave - 1) * 0.15 * dm));
     }
 
@@ -113,10 +114,10 @@ const NexusTests = (() => {
     // ceil(4 * (1 + 1 * 0.15 * 1.4)) = ceil(4 * 1.21) = ceil(4.84) = 5
     assertEqual('Tank HP wave 2 hard',       calcHp(4, 2, 'hard'),  5);
     // ceil(4 * (1 + 1 * 0.15 * 2.0)) = ceil(4 * 1.30) = ceil(5.2) = 6
-    assertEqual('Tank HP wave 2 extreme',    calcHp(4, 2, 'extreme'), 6);
+    assertEqual('Tank HP wave 2 nightmare',  calcHp(4, 2, 'nightmare'), 6);
     assert('Hard HP > Normal HP wave 5',  calcHp(4, 5, 'hard') > calcHp(4, 5, 'normal'));
-    assert('Extreme HP > Hard HP wave 5', calcHp(4, 5, 'extreme') > calcHp(4, 5, 'hard'));
-    assert('Extreme HP > Hard HP for same wave', calcHp(1, 5, 'extreme') > calcHp(1, 5, 'hard'));
+    assert('Nightmare HP > Hard HP wave 5', calcHp(4, 5, 'nightmare') > calcHp(4, 5, 'hard'));
+    assert('Nightmare HP > Hard HP for same wave', calcHp(1, 5, 'nightmare') > calcHp(1, 5, 'hard'));
 
     console.groupEnd();
   }
@@ -127,7 +128,7 @@ const NexusTests = (() => {
   function testSaveData() {
     console.group('Save Data');
 
-    const SAVE_VERSION = 2;
+    const SAVE_VERSION = 5;
     const DEFAULT_SETTINGS = {
       masterVolume: 70, musicVolume: 50, sfxVolume: 80,
       difficulty: 'normal', particles: true, screenShake: true, reducedMotion: false,
@@ -142,7 +143,7 @@ const NexusTests = (() => {
       return { ...data, wasReset: false };
     }
 
-    const good = loadSave(JSON.stringify({ version: 2, achievements: { firstBlood: 1 }, powerups: 3, settings: DEFAULT_SETTINGS }));
+    const good = loadSave(JSON.stringify({ version: 5, achievements: { firstBlood: 1 }, powerups: 3, settings: DEFAULT_SETTINGS }));
     assertEqual('Valid save loads cleanly',   good.wasReset, false);
     assertEqual('Achievements preserved',     good.achievements.firstBlood, 1);
     assertEqual('Powerup count preserved',    good.powerups, 3);
@@ -290,25 +291,21 @@ const NexusTests = (() => {
     console.group('Level System');
 
     // GAME_LEVELS structure (replicate from ui.js logic)
-    const GAME_LEVELS = [
-      { id:1, waves:[1,2] }, { id:2, waves:[3,4] },
-      { id:3, waves:[5,6] }, { id:4, waves:[7,8] },
-      { id:5, waves:[9,10] }
-    ];
+    const GAME_LEVELS = Array.from({ length: 10 }, (_, index) => ({ id:index + 1, waves:[index + 1, index + 1] }));
 
     function getLevelForWave(wave) {
       return GAME_LEVELS.find(l => wave >= l.waves[0] && wave <= l.waves[1]);
     }
 
     assertEqual('Wave 1 is Level 1',  getLevelForWave(1).id,  1);
-    assertEqual('Wave 2 is Level 1',  getLevelForWave(2).id,  1);
-    assertEqual('Wave 3 is Level 2',  getLevelForWave(3).id,  2);
-    assertEqual('Wave 5 is Level 3',  getLevelForWave(5).id,  3);
-    assertEqual('Wave 7 is Level 4',  getLevelForWave(7).id,  4);
-    assertEqual('Wave 9 is Level 5',  getLevelForWave(9).id,  5);
-    assertEqual('Wave 10 is Level 5', getLevelForWave(10).id, 5);
-    assert('All 10 waves covered', GAME_LEVELS.every(l => l.waves[1] - l.waves[0] === 1));
-    assert('5 total levels',       GAME_LEVELS.length === 5);
+    assertEqual('Wave 2 is Level 2',  getLevelForWave(2).id,  2);
+    assertEqual('Wave 3 is Level 3',  getLevelForWave(3).id,  3);
+    assertEqual('Wave 5 is Level 5',  getLevelForWave(5).id,  5);
+    assertEqual('Wave 7 is Level 7',  getLevelForWave(7).id,  7);
+    assertEqual('Wave 9 is Level 9',  getLevelForWave(9).id,  9);
+    assertEqual('Wave 10 is Level 10', getLevelForWave(10).id, 10);
+    assert('All 10 waves covered', GAME_LEVELS.every(l => l.waves[1] - l.waves[0] === 0));
+    assert('10 total levels',      GAME_LEVELS.length === 10);
 
     console.groupEnd();
   }
@@ -347,6 +344,20 @@ const NexusTests = (() => {
     console.groupEnd();
   }
 
+  /* ══════════════════════════════════════════════════════════════════
+     10. CAMPAIGN & LOADOUT CONTENT
+  ══════════════════════════════════════════════════════════════════ */
+  function testCampaignContent() {
+    console.group('Campaign Content');
+    const content = typeof NexusContent === 'object' ? NexusContent : { missions: [], ships: [], weapons: [] };
+    assertEqual('Campaign has ten authored missions', content.missions.length, 10);
+    assertEqual('Mission identifiers are unique', new Set(content.missions.map(mission => mission.id)).size, 10);
+    assert('Five missions have named guardians', content.missions.filter(mission => mission.boss).length === 5);
+    assertEqual('Arsenal has four selectable weapons', content.weapons.length, 4);
+    assert('Starter weapon is always free', content.weapons.some(weapon => weapon.id === 'plasma-cannon' && weapon.unlock === 0));
+    console.groupEnd();
+  }
+
   /* ══════════════════════════════════════════
      RUN ALL
   ══════════════════════════════════════════ */
@@ -362,6 +373,7 @@ const NexusTests = (() => {
     testStateMachine();
     testLevelSystem();
     testPowerProgression();
+    testCampaignContent();
     console.groupEnd();
 
     const total = passed + failed;
