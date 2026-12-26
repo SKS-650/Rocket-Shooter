@@ -25,41 +25,15 @@ const UI = (() => {
     { id: 'newRecord',  icon: '🏅', name: 'Record Breaker',   desc: 'Beat your high score' },
   ];
 
-  /* ─── 5 GAME LEVELS ─────────────────────────────────────────────── */
-  const GAME_LEVELS = [
-    {
-      id: 1, name: 'OUTER PERIMETER', waves: [1, 2],
-      desc: 'First line of defense. Drone patrols and basic enemy formations.',
-      col: '#06B6D4', bgGrid: 'rgba(6,182,212,.05)',
-    },
-    {
-      id: 2, name: 'FIREWALL SECTOR', waves: [3, 4],
-      desc: 'Automated defense grid activates. Faster drones and speeder ambushes.',
-      col: '#8B5CF6', bgGrid: 'rgba(139,92,246,.05)',
-    },
-    {
-      id: 3, name: 'CORE APPROACH', waves: [5, 6],
-      desc: 'Boss guardian blocks the path. Heavy tanks reinforce the front line.',
-      col: '#F59E0B', bgGrid: 'rgba(245,158,11,.05)',
-    },
-    {
-      id: 4, name: 'NEURAL NEXUS', waves: [7, 8],
-      desc: 'Deep in the network. All enemy types at peak aggression.',
-      col: '#EC4899', bgGrid: 'rgba(236,72,153,.05)',
-    },
-    {
-      id: 5, name: 'NEXUS CORE', waves: [9, 10],
-      desc: 'Final stand. The core defends itself — destroy it to complete the breach.',
-      col: '#EF4444', bgGrid: 'rgba(239,68,68,.06)',
-    },
-  ];
+  /* Ten authored missions, separated from systems in js/content.js. */
+  const GAME_LEVELS = NexusContent.missions;
 
   function getLevelForWave(wave) {
     return GAME_LEVELS.find(l => wave >= l.waves[0] && wave <= l.waves[1]) || GAME_LEVELS[0];
   }
 
   /* ─── SAVE SCHEMA ───────────────────────────────────────────────── */
-  const SAVE_VERSION = 4;
+  const SAVE_VERSION = 5;
   const DEFAULT_SETTINGS = {
     masterVolume: 70, musicVolume: 50, sfxVolume: 80,
     difficulty: 'normal', particles: true, screenShake: true,
@@ -72,7 +46,19 @@ const UI = (() => {
   let shieldsAtWaveStart = 3;
   let currentDifficulty  = 'normal';
   let currentLevelId     = 1;
+  let activeMissionId    = 1;
   let settings = { ...DEFAULT_SETTINGS };
+  let profile = null;
+
+  function defaultProfile() {
+    return {
+      credits: 0, experience: 0, rank: 1, unlockedMission: 1,
+      selectedShip: 'nova-striker', unlockedShips: ['nova-striker'],
+      selectedWeapon: 'plasma-cannon', unlockedWeapons: ['plasma-cannon'],
+      completedMissions: {},
+      upgrades: { hull: 0, weapons: 0, shields: 0, special: 0 },
+    };
+  }
 
   /* ─── CONFIRM DIALOG ────────────────────────────────────────────── */
   function showConfirm(message, onYes) {
@@ -109,7 +95,7 @@ const UI = (() => {
   function loadProgress() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem('nexusBreach_save') || 'null'); } catch (e) {}
-    if (!raw || typeof raw !== 'object' || (raw.version !== SAVE_VERSION && raw.version !== 3 && raw.version !== 2)) {
+    if (!raw || typeof raw !== 'object' || (raw.version !== SAVE_VERSION && raw.version !== 4 && raw.version !== 3 && raw.version !== 2)) {
       const hs = safeGetHighScore();
       raw = { version: SAVE_VERSION, achievements: {}, powerups: 0, settings: { ...DEFAULT_SETTINGS } };
       safeSetHighScore(hs);
@@ -120,13 +106,49 @@ const UI = (() => {
       Object.keys(DEFAULT_SETTINGS).forEach(k => { if (k in raw.settings) settings[k] = raw.settings[k]; });
     }
     currentDifficulty = settings.difficulty;
+    profile = normalizeProfile(raw.profile);
     applySettings();
+  }
+
+  function normalizeProfile(rawProfile) {
+    const defaults = defaultProfile();
+    const raw = rawProfile && typeof rawProfile === 'object' && !Array.isArray(rawProfile) ? rawProfile : {};
+    const validShipIds = new Set(NexusContent.ships.map(ship => ship.id));
+    const validWeaponIds = new Set(NexusContent.weapons.map(weapon => weapon.id));
+    const asInt = (value, fallback, min, max) => {
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(min, Math.min(max, Math.floor(number))) : fallback;
+    };
+    const uniqueValid = (value, validIds, requiredId) => {
+      const values = Array.isArray(value) ? value.filter(id => typeof id === 'string' && validIds.has(id)) : [];
+      return [...new Set([requiredId, ...values])];
+    };
+    const unlockedShips = uniqueValid(raw.unlockedShips, validShipIds, 'nova-striker');
+    const unlockedWeapons = uniqueValid(raw.unlockedWeapons, validWeaponIds, 'plasma-cannon');
+    const rawUpgrades = raw.upgrades && typeof raw.upgrades === 'object' && !Array.isArray(raw.upgrades) ? raw.upgrades : {};
+    const upgrades = Object.fromEntries(Object.keys(defaults.upgrades).map(key => [key, asInt(rawUpgrades[key], 0, 0, 5)]));
+    const completed = raw.completedMissions && typeof raw.completedMissions === 'object' && !Array.isArray(raw.completedMissions)
+      ? Object.fromEntries(Object.keys(raw.completedMissions).filter(id => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 10).map(id => [id, true]))
+      : {};
+    return {
+      ...defaults,
+      credits: asInt(raw.credits, 0, 0, 9999999),
+      experience: asInt(raw.experience, 0, 0, 99999999),
+      rank: asInt(raw.rank, 1, 1, 20000),
+      unlockedMission: asInt(raw.unlockedMission, 1, 1, 10),
+      unlockedShips,
+      selectedShip: unlockedShips.includes(raw.selectedShip) ? raw.selectedShip : 'nova-striker',
+      unlockedWeapons,
+      selectedWeapon: unlockedWeapons.includes(raw.selectedWeapon) ? raw.selectedWeapon : 'plasma-cannon',
+      completedMissions: completed,
+      upgrades,
+    };
   }
 
   function saveProgress() {
     try {
       localStorage.setItem('nexusBreach_save', JSON.stringify({
-        version: SAVE_VERSION, achievements: unlockedAchs, powerups: powerupCount, settings,
+        version: SAVE_VERSION, achievements: unlockedAchs, powerups: powerupCount, settings, profile,
       }));
     } catch (e) { console.warn('[UI] localStorage write failed:', e); }
   }
@@ -183,16 +205,20 @@ const UI = (() => {
     const el = document.getElementById(id);
     if (el) { el.style.display = 'flex'; const btn = el.querySelector('button'); if (btn) setTimeout(() => btn.focus(), 50); }
   }
+  function hideModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
 
   /* ─── LEVEL INTRO ───────────────────────────────────────────────── */
   function showLevelIntro(levelId, onStart) {
     const lvl  = GAME_LEVELS.find(l => l.id === levelId) || GAME_LEVELS[0];
     currentLevelId = levelId;
 
-    document.getElementById('levelIntroBadge').textContent  = 'LEVEL ' + lvl.id;
+    document.getElementById('levelIntroBadge').textContent  = 'MISSION ' + String(lvl.id).padStart(2, '0');
     document.getElementById('levelIntroTitle').textContent  = lvl.name;
     document.getElementById('levelIntroDesc').textContent   = lvl.desc;
-    document.getElementById('levelIntroWaves').textContent  = 'WAVES ' + lvl.waves[0] + '–' + lvl.waves[1];
+    document.getElementById('levelIntroWaves').textContent  = lvl.boss ? 'THREAT: ' + lvl.boss : 'SECTOR: ' + lvl.environment.toUpperCase();
 
     // Update badge colour
     const badge = document.getElementById('levelIntroBadge');
@@ -274,7 +300,19 @@ const UI = (() => {
     shieldsAtWaveStart = Math.max(shieldsAtWaveStart, val);
   }
 
-  function resetShieldBaseline(val) {
+  function resetShieldBaseline(val, maxShields) {
+    const bar = document.getElementById('shieldBar');
+    const segments = bar ? Array.from(bar.querySelectorAll('.shield-segment')) : [];
+    const total = Math.max(1, maxShields || 3);
+    if (bar && segments.length !== total) {
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < total; i++) {
+        const segment = document.createElement('div');
+        segment.className = 'shield-segment'; segment.dataset.idx = String(i); fragment.appendChild(segment);
+      }
+      bar.replaceChildren(fragment);
+    }
+    if (bar) bar.setAttribute('aria-valuemax', String(total));
     shieldsAtWaveStart = val; noDamageThisWave = true; updateShields(val);
   }
 
@@ -328,7 +366,8 @@ const UI = (() => {
     const subEl = document.getElementById('waveAnnounceSub');
     if (!ann || !numEl || !subEl) return;
     numEl.textContent = num;
-    const isBoss = num % 5 === 0;
+    const mission = getLevelForWave(num);
+    const isBoss = Boolean(mission && mission.boss);
     subEl.textContent = isBoss ? '⚠ BOSS INCOMING' : 'INITIATING...';
     subEl.style.color = isBoss ? 'var(--accent-hit)' : '';
     ann.style.display = 'flex';
@@ -411,7 +450,8 @@ const UI = (() => {
     const segsEl = document.getElementById('pauseShieldSegs');
     if (segsEl) {
       segsEl.innerHTML = '';
-      for (let i = 0; i < 3; i++) {
+      const maxShields = Math.max(1, stats.maxShields || 3);
+      for (let i = 0; i < maxShields; i++) {
         const seg = document.createElement('div');
         seg.className = 'pause-shield-seg' + (i < stats.shields ? ' active' : '');
         segsEl.appendChild(seg);
@@ -433,21 +473,27 @@ const UI = (() => {
     '💡 💥 Bomb pickups instantly destroy every enemy on screen.',
     '💡 Your ship automatically recharges 1 shield after 8 seconds of no damage.',
     '💡 Power level increases every 60 seconds. Survive longer to get stronger.',
-    '💡 Boss waves are every 5 waves. Aim at the core to maximize damage.',
+    '💡 Guardian sectors carry a boss signal. Keep moving and aim for the core.',
   ];
 
   // Session tracking
   let _sessionMaxCombo = 1;
   let _sessionScoreByWave = [];
   let _sessionStartTime = 0;
+  let _sessionStartingHighScore = 0;
 
-  function recordSessionStart() { _sessionStartTime = Date.now(); _sessionScoreByWave = []; _sessionMaxCombo = 1; }
+  function recordSessionStart() {
+    _sessionStartTime = Date.now();
+    _sessionScoreByWave = [];
+    _sessionMaxCombo = 1;
+    _sessionStartingHighScore = safeGetHighScore();
+  }
   function recordWaveScore(wave, score) { _sessionScoreByWave[wave] = score; }
   function recordCombo(c) { if (c > _sessionMaxCombo) _sessionMaxCombo = c; }
 
   function showGameOver(result) {
     const hs    = safeGetHighScore();
-    const isNew = result.score > 0 && result.score >= hs;
+    const isNew = result.score > _sessionStartingHighScore;
     const lvl   = getLevelForWave(result.wave);
 
     // Populate stats
@@ -484,8 +530,10 @@ const UI = (() => {
     const waveEl   = document.getElementById('goProgressWave');
     if (fillEl)   setTimeout(() => { fillEl.style.width = (pct * 100) + '%'; }, 100);
     if (markerEl) setTimeout(() => { markerEl.style.left = (pct * 100) + '%'; }, 100);
-    if (lvlEl && lvl)  lvlEl.textContent  = 'LEVEL ' + lvl.id;
-    if (waveEl)        waveEl.textContent = 'WAVE ' + result.wave + ' OF 10';
+    if (lvlEl && lvl)  lvlEl.textContent  = 'MISSION ' + String(lvl.id).padStart(2, '0') + ' · ' + lvl.name;
+    if (waveEl)        waveEl.textContent = 'CAMPAIGN ' + result.wave + ' OF 10';
+    const subtitleEl = document.getElementById('goSubtitle');
+    if (subtitleEl && lvl) subtitleEl.textContent = lvl.name + ' — SHIP RECOVERY PROTOCOL INITIATED';
 
     // Random tip
     const tipEl = document.getElementById('goTip');
@@ -521,7 +569,7 @@ const UI = (() => {
 
   function showVictory(result) {
     const hs    = safeGetHighScore();
-    const isNew = result.score > 0 && result.score >= hs;
+    const isNew = result.score > _sessionStartingHighScore;
     const grade = getGrade(result.score);
 
     // Populate stats
@@ -547,6 +595,15 @@ const UI = (() => {
     if (gradeEl)     { gradeEl.textContent = grade.grade; gradeEl.setAttribute('data-grade', grade.grade); }
     if (gradeTitleEl){ gradeTitleEl.textContent = grade.title; }
     if (gradeDescEl) { gradeDescEl.textContent  = grade.desc; }
+    const missionComplete = document.getElementById('vicMissionComplete');
+    const mission = getLevelForWave(result.wave || 1);
+    if (missionComplete && mission) missionComplete.textContent = 'MISSION ' + String(mission.id).padStart(2, '0') + ' · ' + mission.name + ' CLEARED';
+    const nextBtn = document.getElementById('vicNextBtn');
+    const nextMission = GAME_LEVELS.find(item => item.id === activeMissionId + 1);
+    if (nextBtn) {
+      nextBtn.style.display = nextMission && nextMission.id <= profile.unlockedMission ? '' : 'none';
+      nextBtn.querySelector('.btn-content').textContent = nextMission ? 'NEXT: ' + nextMission.name : 'NEXT MISSION';
+    }
 
     if (isNew) checkAchievement('newRecord');
     checkAchievement('wave10');
@@ -769,7 +826,7 @@ const UI = (() => {
     const status = r.isVictory ? '✅ BREACH SUCCESSFUL!' : '💀 BREACH FAILED';
     const text = status + '\n' +
       'Score: ' + r.score.toLocaleString() + (r.grade ? ' [' + r.grade + ']' : '') + '\n' +
-      (r.isVictory ? 'All 5 levels cleared!' : 'Reached ' + (lvl ? lvl.name : 'Level 1') + ' — Wave ' + r.wave) + '\n' +
+      (r.isVictory ? 'Mission complete: ' + (lvl ? lvl.name : 'Mission ' + r.wave) : 'Reached ' + (lvl ? lvl.name : 'Mission 1') + ' — Wave ' + r.wave) + '\n' +
       'Enemies: ' + r.kills + '  Max Combo: ×' + (r.maxCombo || 1) + '\n' +
       'High Score: ' + hs.toLocaleString() + '\n' +
       '#NexusBreach #BrowserGame';
@@ -820,12 +877,19 @@ const UI = (() => {
   /* ─── BUTTON BINDINGS ───────────────────────────────────────────── */
   function bindButtons() {
     getEl('playBtn').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playClick(); startGame(); });
+    getEl('continueBtn').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playClick(); startGame(profile.unlockedMission); });
+    getEl('missionSelectBtn').addEventListener('click', () => { AudioEngine.playClick(); showMissionDeck(); });
+    getEl('hangarBtn').addEventListener('click', () => { AudioEngine.playClick(); showHangarDeck(); });
+    getEl('arsenalBtn').addEventListener('click', () => { AudioEngine.playClick(); showArsenalDeck(); });
+    getEl('upgradesBtn').addEventListener('click', () => { AudioEngine.playClick(); showUpgradeDeck(); });
+    getEl('statisticsBtn').addEventListener('click', () => { AudioEngine.playClick(); showCareerDeck(); });
     getEl('howToPlayBtn').addEventListener('click', () => { AudioEngine.playClick(); showModal('howToPlayModal'); });
     getEl('achievementsBtn').addEventListener('click', () => { AudioEngine.playClick(); renderAchievementGrid(); showModal('achievementsModal'); });
+    getEl('creditsBtn').addEventListener('click', () => { AudioEngine.playClick(); showCreditsDeck(); });
     getEl('settingsBtn').addEventListener('click', () => { AudioEngine.playClick(); showModal('settingsModal'); });
     getEl('soundToggleBtn').addEventListener('click', () => { AudioEngine.init(); syncSoundIcons(AudioEngine.toggleMute()); });
 
-    ['closeSettingsBtn','closeHowToBtn','closeAchievementsBtn'].forEach(id => {
+    ['closeSettingsBtn','closeHowToBtn','closeAchievementsBtn','closeCommandDeckBtn'].forEach(id => {
       getEl(id).addEventListener('click', () => {
         AudioEngine.playClick();
         const btn = document.getElementById(id);
@@ -871,6 +935,11 @@ const UI = (() => {
 
     // Victory buttons
     getEl('vicRetryBtn').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playClick(); Effects.stopConfetti(); hideOverlays(); restartGame(); });
+    getEl('vicNextBtn').addEventListener('click', () => {
+      const nextMission = GAME_LEVELS.find(item => item.id === activeMissionId + 1);
+      if (!nextMission || nextMission.id > profile.unlockedMission) return;
+      AudioEngine.init(); AudioEngine.playClick(); Effects.stopConfetti(); hideOverlays(); startGame(nextMission.id);
+    });
     getEl('vicMenuBtn').addEventListener('click', () => { AudioEngine.playClick(); goToMainMenu(); });
     getEl('vicShareBtn').addEventListener('click', () => { AudioEngine.playClick(); showShare(_lastResult); });
     getEl('vicStatsBtn').addEventListener('click', () => { AudioEngine.playClick(); showStats(_lastResult); });
@@ -925,6 +994,129 @@ const UI = (() => {
     const el = document.getElementById(id);
     if (!el) console.warn('[UI] Element not found:', id);
     return el || document.createElement('button');
+  }
+
+  function openCommandDeck(title) {
+    const modal = getEl('commandDeckModal');
+    getEl('commandDeckTitle').textContent = title;
+    const content = getEl('commandDeckContent');
+    content.replaceChildren();
+    modal.style.display = 'flex';
+    return content;
+  }
+
+  function deckText(parent, tag, text, className) {
+    const el = document.createElement(tag); el.textContent = text;
+    if (className) el.className = className;
+    parent.appendChild(el); return el;
+  }
+
+  function showMissionDeck() {
+    const content = openCommandDeck('CAMPAIGN MISSIONS');
+    deckText(content, 'p', 'Select any unlocked mission. Completing a mission unlocks the next sector and awards credits.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    GAME_LEVELS.forEach(mission => {
+      const unlocked = mission.id <= profile.unlockedMission;
+      const card = document.createElement('button'); card.className = 'deck-card' + (unlocked ? '' : ' locked'); card.disabled = !unlocked;
+      card.style.setProperty('--mission-col', mission.col);
+      deckText(card, 'strong', unlocked ? 'MISSION ' + String(mission.id).padStart(2, '0') + ' · ' + mission.name : 'LOCKED SECTOR', 'deck-card-title');
+      deckText(card, 'span', unlocked ? mission.environment.toUpperCase() : 'COMPLETE MISSION ' + (mission.id - 1), 'deck-card-meta');
+      deckText(card, 'span', unlocked ? mission.desc : 'DATA ENCRYPTED', 'deck-card-desc');
+      deckText(card, 'span', unlocked ? 'REWARD ' + mission.reward + ' CREDITS' : '', 'deck-card-reward');
+      if (unlocked) card.addEventListener('click', () => { document.getElementById('commandDeckModal').style.display = 'none'; AudioEngine.init(); AudioEngine.playClick(); startGame(mission.id); });
+      grid.appendChild(card);
+    });
+  }
+
+  function showHangarDeck() {
+    const content = openCommandDeck('SPACECRAFT HANGAR');
+    deckText(content, 'p', 'Select a ship that fits your approach. Credits are earned by completing campaign missions.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    NexusContent.ships.forEach(ship => {
+      const owned = profile.unlockedShips.includes(ship.id); const card = document.createElement('button'); card.className = 'deck-card';
+      deckText(card, 'strong', ship.name, 'deck-card-title'); deckText(card, 'span', ship.role.toUpperCase(), 'deck-card-meta');
+      deckText(card, 'span', 'HULL ' + ship.health + ' · SPEED ' + ship.speed + ' · DAMAGE ' + ship.damage, 'deck-card-desc');
+      deckText(card, 'span', owned ? (profile.selectedShip === ship.id ? 'EQUIPPED' : 'SELECT') : 'UNLOCK · ' + ship.unlock + ' CREDITS', 'deck-card-reward');
+      card.disabled = !owned && profile.credits < ship.unlock;
+      card.addEventListener('click', () => { if (!owned) { if (profile.credits < ship.unlock) return; profile.credits -= ship.unlock; profile.unlockedShips.push(ship.id); } profile.selectedShip = ship.id; saveProgress(); showHangarDeck(); });
+      grid.appendChild(card);
+    });
+  }
+
+  function showArsenalDeck() {
+    const content = openCommandDeck('WEAPON ARSENAL');
+    deckText(content, 'p', 'Weapons alter damage, projectile count, velocity, and firing cadence in every mission.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    NexusContent.weapons.forEach(weapon => {
+      const owned = profile.unlockedWeapons.includes(weapon.id);
+      const card = document.createElement('button'); card.className = 'deck-card';
+      deckText(card, 'strong', weapon.name, 'deck-card-title');
+      deckText(card, 'span', weapon.role.toUpperCase(), 'deck-card-meta');
+      deckText(card, 'span', 'DMG ×' + weapon.damage + ' · FIRE ×' + weapon.cooldown + ' · BOLTS ' + weapon.projectiles, 'deck-card-desc');
+      deckText(card, 'span', owned ? (profile.selectedWeapon === weapon.id ? 'EQUIPPED' : 'EQUIP') : 'UNLOCK · ' + weapon.unlock + ' CREDITS', 'deck-card-reward');
+      card.disabled = !owned && profile.credits < weapon.unlock;
+      card.addEventListener('click', () => {
+        if (!owned) {
+          if (profile.credits < weapon.unlock) return;
+          profile.credits -= weapon.unlock;
+          profile.unlockedWeapons.push(weapon.id);
+        }
+        profile.selectedWeapon = weapon.id;
+        saveProgress();
+        showArsenalDeck();
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function showUpgradeDeck() {
+    const content = openCommandDeck('UPGRADE CENTER');
+    deckText(content, 'p', 'Each upgrade increases a permanent ship statistic. Cost rises by tier.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    const labels = { hull: 'HULL INTEGRITY', weapons: 'WEAPON ARRAY', shields: 'SHIELD MATRIX', special: 'ENERGY CORE' };
+    const effects = {
+      hull: '+1 starting shield per tier', weapons: '+10% weapon damage per tier',
+      shields: '+1 maximum shield per tier', special: '-4% weapon cooldown per tier',
+    };
+    Object.keys(labels).forEach(key => {
+      const level = profile.upgrades[key] || 0, cost = 400 + level * 350, card = document.createElement('button'); card.className = 'deck-card';
+      deckText(card, 'strong', labels[key], 'deck-card-title'); deckText(card, 'span', 'TIER ' + level + ' / 5', 'deck-card-meta');
+      deckText(card, 'span', effects[key] + ' · CREDITS: ' + profile.credits, 'deck-card-desc'); deckText(card, 'span', level >= 5 ? 'MAXIMUM TIER' : 'UPGRADE · ' + cost + ' CREDITS', 'deck-card-reward');
+      card.disabled = level >= 5 || profile.credits < cost;
+      card.addEventListener('click', () => { profile.credits -= cost; profile.upgrades[key]++; saveProgress(); showUpgradeDeck(); }); grid.appendChild(card);
+    });
+  }
+
+  function showCareerDeck() {
+    const content = openCommandDeck('PILOT STATISTICS');
+    deckText(content, 'p', 'Persistent campaign data is saved locally on this device.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    const entries = [
+      ['PILOT RANK', String(profile.rank)], ['EXPERIENCE', String(profile.experience)],
+      ['CREDITS', String(profile.credits)], ['MISSIONS UNLOCKED', profile.unlockedMission + ' / 10'],
+      ['SHIPS OWNED', profile.unlockedShips.length + ' / ' + NexusContent.ships.length],
+      ['WEAPONS OWNED', profile.unlockedWeapons.length + ' / ' + NexusContent.weapons.length],
+      ['ACHIEVEMENTS', Object.keys(unlockedAchs).length + ' / ' + ACHIEVEMENTS.length],
+      ['BEST SCORE', safeGetHighScore().toLocaleString()],
+    ];
+    entries.forEach(([label, value]) => {
+      const card = document.createElement('div'); card.className = 'deck-card';
+      deckText(card, 'strong', label, 'deck-card-title'); deckText(card, 'span', value, 'deck-card-reward'); grid.appendChild(card);
+    });
+  }
+
+  function showCreditsDeck() {
+    const content = openCommandDeck('CREDITS');
+    deckText(content, 'p', 'NEXUS BREACH: GALACTIC WARFARE', 'deck-intro');
+    const lines = [
+      'Design & engineering — SKS-650',
+      'Gameplay, interface & original procedural effects — NEXUS BREACH team',
+      'Typography — Orbitron, Rajdhani, and Share Tech Mono via Google Fonts',
+      'Audio — generated locally with the Web Audio API',
+      'No third-party game art, characters, or soundtrack assets are used.',
+    ];
+    const list = document.createElement('div'); list.className = 'deck-grid'; content.appendChild(list);
+    lines.forEach(line => { const card = document.createElement('div'); card.className = 'deck-card'; deckText(card, 'span', line, 'deck-card-desc'); list.appendChild(card); });
   }
 
   /* ─── SETTINGS CONTROLS ─────────────────────────────────────────── */
@@ -1030,24 +1222,28 @@ const UI = (() => {
   }
 
   /* ─── GAME FLOW ─────────────────────────────────────────────────── */
-  function startGame() {
+  function startGame(missionId) {
+    const selectedMission = GAME_LEVELS.find(m => m.id === missionId) || GAME_LEVELS[0];
     Effects.stopHomeParticles();
     Effects.stopPreview();
     recordSessionStart();
-    _initGameEngine();
+    currentLevelId = selectedMission.id;
+    activeMissionId = selectedMission.id;
+    _initGameEngine(selectedMission);
     showScreen('gameScreen');
     setTimeout(() => { if (GameEngine.isActive) window.dispatchEvent(new Event('resize')); }, 10);
     document.getElementById('bestDisplay').textContent = String(safeGetHighScore()).padStart(6, '0');
 
-    // Show level 1 intro first, then start
-    _applyLevelAccent(GAME_LEVELS[0]);
-    showLevelIntro(1, () => {
+    _applyLevelAccent(selectedMission);
+    showLevelIntro(selectedMission.id, () => {
       AudioEngine.startBg();
       GameEngine.start();
     });
   }
 
-  function _initGameEngine() {
+  function _initGameEngine(selectedMission) {
+    const ship = NexusContent.ships.find(s => s.id === profile.selectedShip) || NexusContent.ships[0];
+    const weapon = NexusContent.weapons.find(item => item.id === profile.selectedWeapon) || NexusContent.weapons[0];
     GameEngine.init({
       onScoreUpdate:     updateScore,
       onShieldUpdate:    updateShields,
@@ -1055,10 +1251,10 @@ const UI = (() => {
       onWaveUpdate:      waveNum => { updateWave(waveNum); _checkLevelTransition(waveNum); },
       onWaveStart:       waveNum => {
         announceWave(waveNum);
-        if (_needsLevelIntroOnStart && waveNum === 1) {
+        if (_needsLevelIntroOnStart && waveNum === activeMissionId) {
           _needsLevelIntroOnStart = false;
           GameEngine.pause();
-          showLevelIntro(1, () => { GameEngine.resume(); });
+          showLevelIntro(activeMissionId, () => { GameEngine.resume(); });
         }
       },
       onWaveComplete:    () => {
@@ -1068,7 +1264,7 @@ const UI = (() => {
         if (stats) recordWaveScore(stats.wave, stats.score);
       },
       onGameOver:        result => { showGameOver(result); },
-      onVictory:         result => { showVictory(result); },
+      onVictory:         result => { awardMission(selectedMission); showVictory(result); },
       onPowerupStart:    showPowerup,
       onPowerupEnd:      hidePowerup,
       onPowerupTick:     tickPowerup,
@@ -1079,11 +1275,28 @@ const UI = (() => {
       onPowerLevel:      updatePowerLevel,
       onBonusText:       showBonusText,
       onScoreMultiplier: updateScoreMultiplier,
-    }, currentDifficulty);
+    }, currentDifficulty, selectedMission ? {
+      startWave: selectedMission.waves[0], endWave: selectedMission.waves[1],
+      enemyTypes: selectedMission.enemies, bossName: selectedMission.boss,
+      loadout: { health: ship.health, speed: ship.speed, damage: ship.damage, weapon, upgrades: profile.upgrades },
+    } : undefined);
     GameEngine.setParticles(settings.particles);
     if (GameEngine.setColors) GameEngine.setColors(THEME_PALETTES[settings.theme] || THEME_PALETTES.cyber);
     const bg = MODE_BG_COLORS[settings.colorMode] || MODE_BG_COLORS.dark;
     if (GameEngine.setBgColors) GameEngine.setBgColors(bg.grad0, bg.grad1, bg.grid);
+  }
+
+  function awardMission(mission) {
+    if (!mission) return;
+    const difficultyReward = (NexusContent.difficulties[currentDifficulty] || NexusContent.difficulties.normal).reward;
+    const firstClear = !profile.completedMissions[mission.id];
+    const reward = Math.round(mission.reward * difficultyReward * (firstClear ? 1 : .25));
+    profile.credits += reward;
+    profile.experience += reward;
+    profile.rank = Math.max(1, 1 + Math.floor(profile.experience / 5000));
+    profile.unlockedMission = Math.max(profile.unlockedMission, Math.min(10, mission.id + 1));
+    profile.completedMissions[mission.id] = true;
+    saveProgress();
   }
 
   /* Show level intro when transitioning to a new level (new pair of waves) */
@@ -1120,7 +1333,7 @@ const UI = (() => {
     Effects.stopConfetti();
     hidePowerup();
     noDamageThisWave = true;
-    currentLevelId = 1;
+    currentLevelId = activeMissionId;
     _needsLevelIntroOnStart = true;
     AudioEngine.stopBg();
     GameEngine.restart(currentDifficulty);
