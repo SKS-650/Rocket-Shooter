@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="NEXUS BREACH — A premium browser-based cyber-infiltration arcade shooter. 5 levels, boss fights, power-ups. No download required." />
+  <meta name="description" content="NEXUS BREACH: Galactic Warfare — an original arcade space-combat campaign with ten missions, bosses, ships, and upgrades." />
   <meta name="theme-color" content="#080B1A" />
-  <meta name="robots" content="noindex" />
-  <meta property="og:title" content="NEXUS BREACH — Cyber Infiltration" />
-  <meta property="og:description" content="Fight through 5 levels and 10 waves to breach the Nexus Core." />
+  <meta property="og:title" content="NEXUS BREACH: Galactic Warfare" />
+  <meta property="og:description" content="Fight across ten original space-combat missions to stop the Nexus Collapse." />
   <meta property="og:type" content="website" />
-  <title>NEXUS BREACH — Cyber Infiltration</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+  <title>NEXUS BREACH: Galactic Warfare</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="manifest" href="manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -77,7 +76,7 @@
         </div>
         <div class="logo-text">
           <h1 class="game-title" data-text="NEXUS BREACH">NEXUS BREACH</h1>
-          <p class="game-subtitle">CYBER INFILTRATION PROTOCOL</p>
+          <p class="game-subtitle">GALACTIC WARFARE PROTOCOL</p>
         </div>
       </div>
 
@@ -96,8 +95,15 @@
           <span class="btn-shine" aria-hidden="true"></span>
         </button>
         <div class="cta-secondary-row">
+          <button class="btn-secondary" id="continueBtn">CONTINUE</button>
+          <button class="btn-secondary" id="missionSelectBtn">MISSION SELECT</button>
+          <button class="btn-secondary" id="hangarBtn">SPACECRAFT HANGAR</button>
+          <button class="btn-secondary" id="arsenalBtn">WEAPON ARSENAL</button>
+          <button class="btn-secondary" id="upgradesBtn">UPGRADES</button>
+          <button class="btn-secondary" id="statisticsBtn">STATISTICS</button>
           <button class="btn-secondary" id="howToPlayBtn">HOW TO PLAY</button>
           <button class="btn-secondary" id="achievementsBtn">ACHIEVEMENTS</button>
+          <button class="btn-secondary" id="creditsBtn">CREDITS</button>
         </div>
       </div>
     </main>
@@ -106,6 +112,16 @@
       <div class="strip-label" aria-hidden="true">ACHIEVEMENTS</div>
       <div class="achievements-row" id="achievementsRow" role="list"></div>
     </section>
+  </div>
+
+  <div id="commandDeckModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="commandDeckTitle">
+    <div class="modal-panel glass-panel wide-panel">
+      <div class="modal-header">
+        <h2 class="modal-title" id="commandDeckTitle">COMMAND DECK</h2>
+        <button class="icon-btn close-btn" id="closeCommandDeckBtn" aria-label="Close Command Deck">×</button>
+      </div>
+      <div class="modal-body" id="commandDeckContent"></div>
+    </div>
   </div>
 
   <!-- ══════════════════════ SETTINGS MODAL ══════════════════════ -->
@@ -142,9 +158,10 @@
         <div class="setting-row">
           <label class="setting-label" id="diffLabel">DIFFICULTY</label>
           <div class="toggle-group" id="difficultyGroup" role="radiogroup" aria-labelledby="diffLabel">
+            <button class="toggle-btn" data-val="easy" role="radio" aria-checked="false">EASY</button>
             <button class="toggle-btn active" data-val="normal" role="radio" aria-checked="true">NORMAL</button>
             <button class="toggle-btn" data-val="hard" role="radio" aria-checked="false">HARD</button>
-            <button class="toggle-btn" data-val="extreme" role="radio" aria-checked="false">EXTREME</button>
+            <button class="toggle-btn" data-val="nightmare" role="radio" aria-checked="false">NIGHTMARE</button>
           </div>
         </div>
         <div class="setting-row">
@@ -501,27 +518,32 @@
           <div class="status-icon-particles" id="goParticles"></div>
         </div>
         <div class="status-text">
-          <h2 class="status-title" id="goTitle">BREACH FAILED</h2>
-          <p class="status-sub" id="goSubtitle">CONNECTION TERMINATED</p>
+          <h2 class="status-title" id="goTitle">MISSION FAILED</h2>
+          <p class="status-sub" id="goSubtitle">SHIP RECOVERY PROTOCOL INITIATED</p>
         </div>
       </div>
 
       <!-- Progress bar: how far through the game -->
       <div class="go-progress">
         <div class="go-progress-label">
-          <span id="goProgressLvl">LEVEL 1</span>
-          <span id="goProgressWave">WAVE 1 OF 10</span>
+          <span id="goProgressLvl">MISSION 01</span>
+          <span id="goProgressWave">CAMPAIGN 1 OF 10</span>
         </div>
         <div class="go-progress-track">
           <div class="go-progress-fill" id="goProgressFill"></div>
           <div class="go-progress-marker" id="goProgressMarker"></div>
         </div>
         <div class="go-progress-stages">
-          <span data-wave="1" aria-hidden="true">L1</span>
-          <span data-wave="3" aria-hidden="true">L2</span>
-          <span data-wave="5" aria-hidden="true">L3</span>
-          <span data-wave="7" aria-hidden="true">L4</span>
-          <span data-wave="9" aria-hidden="true">L5</span>
+          <span data-wave="1" aria-hidden="true">01</span>
+          <span data-wave="2" aria-hidden="true">02</span>
+          <span data-wave="3" aria-hidden="true">03</span>
+          <span data-wave="4" aria-hidden="true">04</span>
+          <span data-wave="5" aria-hidden="true">05</span>
+          <span data-wave="6" aria-hidden="true">06</span>
+          <span data-wave="7" aria-hidden="true">07</span>
+          <span data-wave="8" aria-hidden="true">08</span>
+          <span data-wave="9" aria-hidden="true">09</span>
+          <span data-wave="10" aria-hidden="true">10</span>
         </div>
       </div>
 
@@ -569,7 +591,7 @@
           <span class="btn-bg"></span>
           <span class="btn-content">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/></svg>
-            RETRY BREACH
+            RETRY MISSION
           </span>
           <span class="btn-shine"></span>
         </button>
@@ -607,15 +629,9 @@
       </div>
 
       <!-- All-levels cleared banner -->
-      <div class="result-levels-clear" aria-label="All 5 levels cleared">
-        <div class="level-clear-dots">
-          <span class="level-clear-dot done" aria-label="Level 1 cleared" title="Outer Perimeter">✓</span>
-          <span class="level-clear-dot done" aria-label="Level 2 cleared" title="Firewall Sector">✓</span>
-          <span class="level-clear-dot done" aria-label="Level 3 cleared" title="Core Approach">✓</span>
-          <span class="level-clear-dot done" aria-label="Level 4 cleared" title="Neural Nexus">✓</span>
-          <span class="level-clear-dot done" aria-label="Level 5 cleared" title="Nexus Core">✓</span>
-        </div>
-        <span class="level-clear-label">ALL 5 LEVELS CLEARED</span>
+      <div class="result-levels-clear" aria-label="Mission completion">
+        <div class="level-clear-dots"><span class="level-clear-dot done" aria-hidden="true">✓</span></div>
+        <span class="level-clear-label" id="vicMissionComplete">MISSION COMPLETE</span>
       </div>
 
       <!-- Grade badge -->
@@ -660,6 +676,11 @@
 
       <!-- Actions -->
       <div class="result-actions">
+        <button class="btn-primary" id="vicNextBtn" style="display:none">
+          <span class="btn-bg"></span>
+          <span class="btn-content">NEXT MISSION</span>
+          <span class="btn-shine"></span>
+        </button>
         <button class="btn-primary pulse-glow" id="vicRetryBtn">
           <span class="btn-bg"></span>
           <span class="btn-content">
@@ -777,6 +798,7 @@
     </div>
   </div>
 
+  <script src="js/content.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/game.js"></script>
