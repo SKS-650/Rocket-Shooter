@@ -47,6 +47,8 @@ const UI = (() => {
   let currentDifficulty  = 'normal';
   let currentLevelId     = 1;
   let activeMissionId    = 1;
+  let activeMode         = 'campaign';
+  let activeModeConfig   = null;
   let settings = { ...DEFAULT_SETTINGS };
   let profile = null;
 
@@ -56,6 +58,8 @@ const UI = (() => {
       selectedShip: 'nova-striker', unlockedShips: ['nova-striker'],
       selectedWeapon: 'plasma-cannon', unlockedWeapons: ['plasma-cannon'],
       completedMissions: {},
+      modeRecords: {},
+      dailyRecords: {},
       upgrades: { hull: 0, weapons: 0, shields: 0, special: 0 },
     };
   }
@@ -130,6 +134,12 @@ const UI = (() => {
     const completed = raw.completedMissions && typeof raw.completedMissions === 'object' && !Array.isArray(raw.completedMissions)
       ? Object.fromEntries(Object.keys(raw.completedMissions).filter(id => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 10).map(id => [id, true]))
       : {};
+    const rawModeRecords = raw.modeRecords && typeof raw.modeRecords === 'object' && !Array.isArray(raw.modeRecords) ? raw.modeRecords : {};
+    const modeRecords = Object.fromEntries(NexusContent.modes.map(mode => [mode.id, asInt(rawModeRecords[mode.id], 0, 0, 999999999)]));
+    const rawDailyRecords = raw.dailyRecords && typeof raw.dailyRecords === 'object' && !Array.isArray(raw.dailyRecords) ? raw.dailyRecords : {};
+    const dailyRecords = Object.fromEntries(Object.keys(rawDailyRecords)
+      .filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date))
+      .sort().slice(-120).map(date => [date, asInt(rawDailyRecords[date], 0, 0, 999999999)]));
     return {
       ...defaults,
       credits: asInt(raw.credits, 0, 0, 9999999),
@@ -141,6 +151,8 @@ const UI = (() => {
       unlockedWeapons,
       selectedWeapon: unlockedWeapons.includes(raw.selectedWeapon) ? raw.selectedWeapon : 'plasma-cannon',
       completedMissions: completed,
+      modeRecords,
+      dailyRecords,
       upgrades,
     };
   }
@@ -284,12 +296,54 @@ const UI = (() => {
     noDamageThisWave = true;
 
     // Update HUD level name when wave changes
+    const hudName = document.getElementById('hudLevelName');
+    if (activeMode !== 'campaign') {
+      const mode = activeModeConfig || NexusContent.modes.find(item => item.id === activeMode);
+      if (hudName && mode) hudName.textContent = mode.ruleTitle || mode.name;
+      return;
+    }
     const lvl = getLevelForWave(val);
     if (lvl) {
-      const hudName = document.getElementById('hudLevelName');
       if (hudName) hudName.textContent = lvl.name;
       currentLevelId = lvl.id;
     }
+  }
+
+  function updateModeTimer(milliseconds) {
+    const wrap = document.getElementById('hudModeTimer');
+    const value = document.getElementById('hudModeTime');
+    if (!wrap || !value) return;
+    const remaining = Math.max(0, Math.ceil(milliseconds / 1000));
+    wrap.style.display = ['survival', 'time-attack', 'daily'].includes(activeMode) ? 'flex' : 'none';
+    value.textContent = String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');
+    value.classList.toggle('critical', remaining <= 15);
+  }
+
+  function updateMissileHud(ammo, capacity, rechargeLeft) {
+    const count = document.getElementById('hudMissileCount');
+    const fill = document.getElementById('hudMissileFill');
+    const label = document.getElementById('hudMissileState');
+    const button = document.getElementById('missileBtn');
+    const max = Math.max(1, capacity || 3);
+    const current = Math.max(0, Math.min(max, ammo || 0));
+    const remaining = Math.max(0, rechargeLeft || 0);
+    if (count) count.textContent = String(current).padStart(2, '0') + ' / ' + String(max).padStart(2, '0');
+    if (fill) {
+      const partial = current < max ? 1 - remaining / 6500 : 0;
+      fill.style.width = Math.max(0, Math.min(100, ((current + partial) / max) * 100)) + '%';
+    }
+    if (label) label.textContent = current >= max ? 'READY' : 'NEXT IN ' + (remaining / 1000).toFixed(1) + 's';
+    if (button) {
+      button.classList.toggle('cooldown', current <= 0);
+      button.setAttribute('aria-label', current > 0 ? 'Launch homing rocket' : 'Rockets recharging');
+    }
+  }
+
+  function updateIncomingMissiles(count) {
+    const warning = document.getElementById('hudIncomingWarning');
+    if (!warning) return;
+    warning.style.display = count > 0 ? 'flex' : 'none';
+    warning.textContent = count > 1 ? 'INCOMING GUIDED THREATS · ' + count : 'INCOMING GUIDED THREAT';
   }
 
   function updateShields(val) {
@@ -495,10 +549,12 @@ const UI = (() => {
     const hs    = safeGetHighScore();
     const isNew = result.score > _sessionStartingHighScore;
     const lvl   = getLevelForWave(result.wave);
+    const resultMode = NexusContent.modes.find(item => item.id === result.mode);
 
     // Populate stats
     document.getElementById('goScore').textContent     = result.score.toLocaleString();
     document.getElementById('goLevel').textContent     = lvl ? lvl.name : '—';
+    if (resultMode) document.getElementById('goLevel').textContent = resultMode.name;
     document.getElementById('goWaves').textContent     = result.wave;
     document.getElementById('goKills').textContent     = result.kills;
     document.getElementById('goHighScore').textContent = hs.toLocaleString();
@@ -533,7 +589,26 @@ const UI = (() => {
     if (lvlEl && lvl)  lvlEl.textContent  = 'MISSION ' + String(lvl.id).padStart(2, '0') + ' · ' + lvl.name;
     if (waveEl)        waveEl.textContent = 'CAMPAIGN ' + result.wave + ' OF 10';
     const subtitleEl = document.getElementById('goSubtitle');
+    if (subtitleEl && resultMode) subtitleEl.textContent = resultMode.name + ' - FLIGHT RECORD ARCHIVED';
     if (subtitleEl && lvl) subtitleEl.textContent = lvl.name + ' — SHIP RECOVERY PROTOCOL INITIATED';
+    if (resultMode) {
+      const title = document.getElementById('goTitle');
+      const progressTrack = document.querySelector('#gameOverScreen .go-progress-track');
+      const progressStages = document.querySelector('#gameOverScreen .go-progress-stages');
+      if (title) title.textContent = resultMode.name + ' RUN ENDED';
+      if (lvlEl) lvlEl.textContent = resultMode.name + ' · PERSONAL RECORD';
+      if (waveEl) waveEl.textContent = resultMode.name + ' · WAVE ' + result.wave;
+      if (subtitleEl) subtitleEl.textContent = resultMode.name + ' - FLIGHT RECORD ARCHIVED';
+      if (progressTrack) progressTrack.style.display = 'none';
+      if (progressStages) progressStages.style.display = 'none';
+    } else {
+      const title = document.getElementById('goTitle');
+      const progressTrack = document.querySelector('#gameOverScreen .go-progress-track');
+      const progressStages = document.querySelector('#gameOverScreen .go-progress-stages');
+      if (title) title.textContent = 'MISSION FAILED';
+      if (progressTrack) progressTrack.style.display = '';
+      if (progressStages) progressStages.style.display = '';
+    }
 
     // Random tip
     const tipEl = document.getElementById('goTip');
@@ -598,15 +673,24 @@ const UI = (() => {
     const missionComplete = document.getElementById('vicMissionComplete');
     const mission = getLevelForWave(result.wave || 1);
     if (missionComplete && mission) missionComplete.textContent = 'MISSION ' + String(mission.id).padStart(2, '0') + ' · ' + mission.name + ' CLEARED';
+    const resultMode = NexusContent.modes.find(item => item.id === result.mode);
+    if (resultMode) {
+      const title = document.getElementById('vicTitle');
+      const subtitle = document.querySelector('#victoryScreen .status-sub');
+      if (title) title.textContent = resultMode.name + ' COMPLETE';
+      if (subtitle) subtitle.textContent = 'FLIGHT RECORD ARCHIVED';
+      if (missionComplete) missionComplete.textContent = resultMode.name + ' DEPLOYMENT COMPLETE';
+    }
     const nextBtn = document.getElementById('vicNextBtn');
     const nextMission = GAME_LEVELS.find(item => item.id === activeMissionId + 1);
     if (nextBtn) {
       nextBtn.style.display = nextMission && nextMission.id <= profile.unlockedMission ? '' : 'none';
       nextBtn.querySelector('.btn-content').textContent = nextMission ? 'NEXT: ' + nextMission.name : 'NEXT MISSION';
     }
+    if (resultMode && nextBtn) nextBtn.style.display = 'none';
 
     if (isNew) checkAchievement('newRecord');
-    checkAchievement('wave10');
+    if (!resultMode) checkAchievement('wave10');
     checkKillAchievements(result.kills);
 
     _lastResult = { ...result, isVictory: true, maxCombo: _sessionMaxCombo, grade: grade.grade };
@@ -725,7 +809,7 @@ const UI = (() => {
     if (grid) {
       const items = [
         { icon: '⭐', label: 'SCORE',       val: r.score.toLocaleString() },
-        { icon: '🌊', label: 'WAVES',       val: String(r.wave) + ' / 10' },
+        { icon: '🌊', label: 'WAVES',       val: r.mode ? String(r.wave) : String(r.wave) + ' / 10' },
         { icon: '💥', label: 'KILLS',       val: String(r.kills) },
         { icon: '🔥', label: 'MAX COMBO',   val: '×' + (r.maxCombo || _sessionMaxCombo) },
         { icon: '⚡', label: 'POWER LEVEL', val: 'LV' + (r.powerLevel || '?') },
@@ -879,6 +963,7 @@ const UI = (() => {
     getEl('playBtn').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playClick(); startGame(); });
     getEl('continueBtn').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playClick(); startGame(profile.unlockedMission); });
     getEl('missionSelectBtn').addEventListener('click', () => { AudioEngine.playClick(); showMissionDeck(); });
+    getEl('modesBtn').addEventListener('click', () => { AudioEngine.playClick(); showModeDeck(); });
     getEl('hangarBtn').addEventListener('click', () => { AudioEngine.playClick(); showHangarDeck(); });
     getEl('arsenalBtn').addEventListener('click', () => { AudioEngine.playClick(); showArsenalDeck(); });
     getEl('upgradesBtn').addEventListener('click', () => { AudioEngine.playClick(); showUpgradeDeck(); });
@@ -1035,7 +1120,7 @@ const UI = (() => {
     NexusContent.ships.forEach(ship => {
       const owned = profile.unlockedShips.includes(ship.id); const card = document.createElement('button'); card.className = 'deck-card';
       deckText(card, 'strong', ship.name, 'deck-card-title'); deckText(card, 'span', ship.role.toUpperCase(), 'deck-card-meta');
-      deckText(card, 'span', 'HULL ' + ship.health + ' · SPEED ' + ship.speed + ' · DAMAGE ' + ship.damage, 'deck-card-desc');
+      deckText(card, 'span', 'HULL ' + ship.health + ' · SPEED ' + ship.speed + ' · DAMAGE ' + ship.damage + ' · FIRE RATE ×' + (1 / ship.fireRate).toFixed(2) + ' · VOLLEY ' + ship.projectiles, 'deck-card-desc');
       deckText(card, 'span', owned ? (profile.selectedShip === ship.id ? 'EQUIPPED' : 'SELECT') : 'UNLOCK · ' + ship.unlock + ' CREDITS', 'deck-card-reward');
       card.disabled = !owned && profile.credits < ship.unlock;
       card.addEventListener('click', () => { if (!owned) { if (profile.credits < ship.unlock) return; profile.credits -= ship.unlock; profile.unlockedShips.push(ship.id); } profile.selectedShip = ship.id; saveProgress(); showHangarDeck(); });
@@ -1117,6 +1202,30 @@ const UI = (() => {
     ];
     const list = document.createElement('div'); list.className = 'deck-grid'; content.appendChild(list);
     lines.forEach(line => { const card = document.createElement('div'); card.className = 'deck-card'; deckText(card, 'span', line, 'deck-card-desc'); list.appendChild(card); });
+  }
+
+  function showModeDeck() {
+    const content = openCommandDeck('COMBAT OPERATIONS');
+    const dailyOperation = NexusContent.getDailyMission();
+    deckText(content, 'p', 'Choose a deployment. Mode records and earned credits are saved on this device.', 'deck-intro');
+    const grid = document.createElement('div'); grid.className = 'deck-grid'; content.appendChild(grid);
+    NexusContent.modes.forEach(mode => {
+      const modeDetails = mode.daily ? dailyOperation : mode;
+      const card = document.createElement('button'); card.className = 'deck-card';
+      card.style.setProperty('--deck-accent', modeDetails.accent || mode.accent);
+      deckText(card, 'strong', modeDetails.ruleTitle ? mode.name + ' · ' + modeDetails.ruleTitle : mode.name, 'deck-card-title');
+      deckText(card, 'span', mode.daily ? 'ROTATES DAILY · ' + dailyOperation.date : mode.tag, 'deck-card-meta');
+      deckText(card, 'span', mode.daily ? modeDetails.ruleDesc : mode.desc, 'deck-card-desc');
+      const best = (profile.modeRecords && profile.modeRecords[mode.id]) || 0;
+      const recorded = mode.daily ? ((profile.dailyRecords && profile.dailyRecords[dailyOperation.date]) || 0) : best;
+      deckText(card, 'span', recorded ? 'PERSONAL BEST · ' + recorded.toLocaleString() : 'NO PERSONAL RECORD TODAY', 'deck-card-reward');
+      card.addEventListener('click', () => {
+        hideModal('commandDeckModal');
+        AudioEngine.init(); AudioEngine.playClick();
+        startGame(1, mode.id, mode.daily ? dailyOperation : null);
+      });
+      grid.appendChild(card);
+    });
   }
 
   /* ─── SETTINGS CONTROLS ─────────────────────────────────────────── */
@@ -1222,33 +1331,45 @@ const UI = (() => {
   }
 
   /* ─── GAME FLOW ─────────────────────────────────────────────────── */
-  function startGame(missionId) {
+  function startGame(missionId, modeId, modeConfig) {
     const selectedMission = GAME_LEVELS.find(m => m.id === missionId) || GAME_LEVELS[0];
+    activeMode = NexusContent.modes.some(item => item.id === modeId) ? modeId : 'campaign';
+    activeModeConfig = activeMode === 'daily'
+      ? (modeConfig || NexusContent.getDailyMission())
+      : NexusContent.modes.find(item => item.id === activeMode) || null;
     Effects.stopHomeParticles();
     Effects.stopPreview();
     recordSessionStart();
     currentLevelId = selectedMission.id;
     activeMissionId = selectedMission.id;
-    _initGameEngine(selectedMission);
+    _initGameEngine(selectedMission, activeMode, activeModeConfig);
     showScreen('gameScreen');
     setTimeout(() => { if (GameEngine.isActive) window.dispatchEvent(new Event('resize')); }, 10);
     document.getElementById('bestDisplay').textContent = String(safeGetHighScore()).padStart(6, '0');
 
-    _applyLevelAccent(selectedMission);
+    if (activeMode === 'campaign') _applyLevelAccent(selectedMission);
+    else if (GameEngine.setEnvironmentColor && activeModeConfig) GameEngine.setEnvironmentColor(activeModeConfig.accent);
+    updateModeTimer(0);
+    if (activeMode !== 'campaign') {
+      AudioEngine.startBg();
+      GameEngine.start();
+      return;
+    }
     showLevelIntro(selectedMission.id, () => {
       AudioEngine.startBg();
       GameEngine.start();
     });
   }
 
-  function _initGameEngine(selectedMission) {
+  function _initGameEngine(selectedMission, modeId, modeConfig) {
+    const mode = modeConfig || NexusContent.modes.find(item => item.id === modeId);
     const ship = NexusContent.ships.find(s => s.id === profile.selectedShip) || NexusContent.ships[0];
     const weapon = NexusContent.weapons.find(item => item.id === profile.selectedWeapon) || NexusContent.weapons[0];
     GameEngine.init({
       onScoreUpdate:     updateScore,
       onShieldUpdate:    updateShields,
       onShieldReset:     resetShieldBaseline,
-      onWaveUpdate:      waveNum => { updateWave(waveNum); _checkLevelTransition(waveNum); },
+      onWaveUpdate:      waveNum => { updateWave(waveNum); if (activeMode === 'campaign') _checkLevelTransition(waveNum); },
       onWaveStart:       waveNum => {
         announceWave(waveNum);
         if (_needsLevelIntroOnStart && waveNum === activeMissionId) {
@@ -1258,13 +1379,22 @@ const UI = (() => {
         }
       },
       onWaveComplete:    () => {
-        if (noDamageThisWave) checkAchievement('noDamage');
+        if (noDamageThisWave && activeMode !== 'practice') checkAchievement('noDamage');
         // Record score at this wave boundary for the stats chart
         const stats = GameEngine.getStats ? GameEngine.getStats() : null;
         if (stats) recordWaveScore(stats.wave, stats.score);
       },
-      onGameOver:        result => { showGameOver(result); },
-      onVictory:         result => { awardMission(selectedMission); showVictory(result); },
+      onGameOver:        result => {
+        const finalResult = { ...result, mode: activeMode, modeDate: activeModeConfig && activeModeConfig.date };
+        if (activeMode !== 'campaign') awardModeResult(finalResult);
+        showGameOver(finalResult);
+      },
+      onVictory:         result => {
+        const finalResult = { ...result, mode: activeMode, modeDate: activeModeConfig && activeModeConfig.date };
+        if (activeMode === 'campaign') awardMission(selectedMission);
+        else awardModeResult(finalResult);
+        showVictory(finalResult);
+      },
       onPowerupStart:    showPowerup,
       onPowerupEnd:      hidePowerup,
       onPowerupTick:     tickPowerup,
@@ -1275,13 +1405,30 @@ const UI = (() => {
       onPowerLevel:      updatePowerLevel,
       onBonusText:       showBonusText,
       onScoreMultiplier: updateScoreMultiplier,
+      onModeTimer:       updateModeTimer,
+      onMissileUpdate:   updateMissileHud,
+      onIncomingMissiles: updateIncomingMissiles,
     }, currentDifficulty, selectedMission ? {
-      startWave: selectedMission.waves[0], endWave: selectedMission.waves[1],
-      enemyTypes: selectedMission.enemies, bossName: selectedMission.boss,
-      loadout: { health: ship.health, speed: ship.speed, damage: ship.damage, weapon, upgrades: profile.upgrades },
+      mode: mode ? mode.id : 'campaign',
+      unlimited: Boolean(mode && mode.unlimited),
+      durationMs: mode && mode.durationMs,
+      noDamage: Boolean(mode && mode.noDamage),
+      bossRush: Boolean(mode && mode.bossRush),
+      bossNames: mode && mode.bosses,
+      modeDate: mode && mode.date,
+      enemySpeedMultiplier: mode && mode.enemySpeedMultiplier,
+      enemyHealthMultiplier: mode && mode.enemyHealthMultiplier,
+      spawnMultiplier: mode && mode.spawnMultiplier,
+      playerHealth: mode && mode.playerHealth,
+      scoreMultiplier: mode && mode.scoreMultiplier,
+      startWave: mode ? 1 : selectedMission.waves[0],
+      endWave: mode ? mode.maxWaves : selectedMission.waves[1],
+      enemyTypes: selectedMission.enemies, bossName: mode ? null : selectedMission.boss,
+      loadout: { shipId: ship.id, health: mode && mode.playerHealth ? mode.playerHealth : ship.health, speed: ship.speed, damage: ship.damage, fireRate: ship.fireRate, projectiles: ship.projectiles, acceleration: ship.acceleration, shipStyle: ship.style, shipColor: ship.color, weapon, upgrades: profile.upgrades },
     } : undefined);
     GameEngine.setParticles(settings.particles);
     if (GameEngine.setColors) GameEngine.setColors(THEME_PALETTES[settings.theme] || THEME_PALETTES.cyber);
+    if (GameEngine.setEnvironmentColor) GameEngine.setEnvironmentColor(mode ? mode.accent : selectedMission.col);
     const bg = MODE_BG_COLORS[settings.colorMode] || MODE_BG_COLORS.dark;
     if (GameEngine.setBgColors) GameEngine.setBgColors(bg.grad0, bg.grad1, bg.grid);
   }
@@ -1296,6 +1443,21 @@ const UI = (() => {
     profile.rank = Math.max(1, 1 + Math.floor(profile.experience / 5000));
     profile.unlockedMission = Math.max(profile.unlockedMission, Math.min(10, mission.id + 1));
     profile.completedMissions[mission.id] = true;
+    saveProgress();
+  }
+
+  function awardModeResult(result) {
+    const modeId = result.mode;
+    const reward = Math.max(10, Math.floor(Math.max(0, result.score || 0) / 100));
+    if (!profile.modeRecords) profile.modeRecords = {};
+    profile.modeRecords[modeId] = Math.max(profile.modeRecords[modeId] || 0, result.score || 0);
+    if (modeId === 'daily' && /^\d{4}-\d{2}-\d{2}$/.test(result.modeDate || '')) {
+      if (!profile.dailyRecords) profile.dailyRecords = {};
+      profile.dailyRecords[result.modeDate] = Math.max(profile.dailyRecords[result.modeDate] || 0, result.score || 0);
+    }
+    profile.credits = Math.min(9999999, profile.credits + reward);
+    profile.experience = Math.min(99999999, profile.experience + reward);
+    profile.rank = Math.max(1, 1 + Math.floor(profile.experience / 5000));
     saveProgress();
   }
 
@@ -1324,6 +1486,7 @@ const UI = (() => {
     if (badge && lvl && lvl.col) {
       badge.style.setProperty('--level-accent', lvl.col);
     }
+    if (lvl && GameEngine.setEnvironmentColor) GameEngine.setEnvironmentColor(lvl.col);
   }
 
   let _needsLevelIntroOnStart = false;
