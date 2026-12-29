@@ -1039,6 +1039,64 @@ body {
   color: color-mix(in srgb, var(--accent-gold) 50%, transparent);
 }
 
+.hud-mode-timer,
+.hud-missile-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 62px;
+}
+.hud-mode-time,
+.hud-missile-count {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 700;
+  color: #FFB24C;
+  letter-spacing: .04em;
+}
+.hud-mode-time.critical { color: #FF5268; animation: timerCritical .55s ease-in-out infinite alternate; }
+@keyframes timerCritical { to { opacity: .58; text-shadow: 0 0 12px #FF5268; } }
+.hud-missile-track {
+  width: 52px;
+  height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255,255,255,.1);
+}
+.hud-missile-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #FF6D43, #FFD078);
+  box-shadow: 0 0 8px rgba(255,128,70,.6);
+  transition: width .18s linear;
+}
+.hud-missile-state {
+  font-family: var(--font-display);
+  font-size: .36rem;
+  letter-spacing: .08em;
+  color: rgba(255,178,76,.7);
+}
+.hud-incoming-warning {
+  position: absolute;
+  z-index: 28;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border: 1px solid rgba(255,82,104,.65);
+  border-radius: 4px;
+  background: rgba(50,7,20,.88);
+  color: #FF8794;
+  font: 700 .58rem var(--font-display);
+  letter-spacing: .16em;
+  text-shadow: 0 0 12px rgba(255,82,104,.7);
+  box-shadow: 0 0 22px rgba(255,46,91,.22);
+  animation: threatPulse .48s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes threatPulse { to { opacity: .62; } }
+
 /* Shield bar */
 .shield-bar-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .shield-bar { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; max-width: 210px; }
@@ -1283,6 +1341,15 @@ body {
   box-shadow: 0 0 28px color-mix(in srgb, var(--accent-2) 50%, transparent);
 }
 .dash-btn.cooldown { opacity: .4; }
+
+.missile-btn {
+  color: #FFB24C;
+  background: rgba(20,10,5,.88);
+  border: 2px solid rgba(255,154,77,.48);
+  box-shadow: 0 0 16px rgba(255,128,70,.2);
+}
+.missile-btn:active { transform: scale(.91); }
+.missile-btn.cooldown { opacity: .48; }
 
 /* Fire button */
 .fire-btn {
@@ -2425,6 +2492,9 @@ html:not([data-mode]) body {
   .hud-level-name    { display: none; }  /* hide on tiny phones */
   .hud-power-bar     { width: 36px; }
 }
+@media (max-width: 768px) {
+  .hud-missile-block { display: none; }
+}
 @media (max-width: 380px) {
   .level-intro-dots { gap: 6px; }
   .level-dot { width: 28px; height: 28px; font-size: .55rem; }
@@ -3513,8 +3583,7 @@ kbd {
 }
 
 /* ── Smooth entrance animation for result panels ── */
-.gameover-panel { animation-delay: .05s; }
-.victory-panel  { animation-delay: .05s; }
+/* animation-delay merged into .gameover-panel and .victory-panel blocks in §33 above */
 
 /* ── Score value counter animation ── */
 @keyframes scoreCountUp {
