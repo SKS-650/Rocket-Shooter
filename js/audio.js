@@ -148,6 +148,28 @@ const AudioEngine = (() => {
     o.onended = () => { try { g.disconnect(); } catch (_) {} };
   }
 
+  function playMissile() {
+    if (!ensureCtx()) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(85, t + 0.38);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1800, t);
+    filter.frequency.exponentialRampToValueAtTime(260, t + 0.38);
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    o.connect(filter);
+    filter.connect(g);
+    g.connect(sfxGain);
+    o.start(t);
+    o.stop(t + 0.42);
+    o.onended = () => { try { g.disconnect(); filter.disconnect(); } catch (_) {} };
+  }
+
   function playEnemyHit() {
     if (!ensureCtx()) return;
     const t = ctx.currentTime;
@@ -304,6 +326,7 @@ const AudioEngine = (() => {
     setMusicVolume,
     setSfxVolume,
     playShoot,
+    playMissile,
     playEnemyHit,
     playEnemyDestroy,
     playPlayerHit,
