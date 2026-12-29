@@ -17,7 +17,7 @@
  *  - Power level progression       (7 assertions)
  *  - Campaign and arsenal content  (5 assertions)
  *
- *  Total: 67 assertions across 10 test groups
+ *  Total: 81 assertions across 11 test groups
  */
 
 const NexusTests = (() => {
@@ -353,8 +353,30 @@ const NexusTests = (() => {
     assertEqual('Campaign has ten authored missions', content.missions.length, 10);
     assertEqual('Mission identifiers are unique', new Set(content.missions.map(mission => mission.id)).size, 10);
     assert('Five missions have named guardians', content.missions.filter(mission => mission.boss).length === 5);
-    assertEqual('Arsenal has four selectable weapons', content.weapons.length, 4);
+    assertEqual('Hangar has twelve selectable spacecraft', content.ships.length, 12);
+    assertEqual('Arsenal has fifteen selectable weapons', content.weapons.length, 15);
+    assert('Arsenal includes both spread and piercing weapons', content.weapons.some(weapon => weapon.spread > .2) && content.weapons.some(weapon => weapon.pierce > 0));
     assert('Starter weapon is always free', content.weapons.some(weapon => weapon.id === 'plasma-cannon' && weapon.unlock === 0));
+    console.groupEnd();
+  }
+
+  function testOperationsContent() {
+    console.group('Combat Operations');
+    const modes = NexusContent.modes;
+    assertEqual('Seven operational modes are selectable', modes.length, 7);
+    assertEqual('Mode identifiers are unique', new Set(modes.map(mode => mode.id)).size, modes.length);
+    assert('Survival ends on its 120-second timer', modes.some(mode => mode.id === 'survival' && mode.durationMs === 120000));
+    assert('Time attack has a finite scoring window', modes.some(mode => mode.id === 'time-attack' && mode.durationMs === 90000 && mode.scoreMultiplier > 1));
+    assert('Boss rush has five named encounters', modes.some(mode => mode.id === 'boss-rush' && mode.bosses.length === 5));
+    assert('Hardcore challenge enforces one shield and a score bonus', modes.some(mode => mode.id === 'challenge' && mode.playerHealth === 1 && mode.scoreMultiplier === 1.5));
+    assert('Practice disables hull damage', modes.some(mode => mode.id === 'practice' && mode.noDamage));
+    const dailyA = NexusContent.getDailyMission(0);
+    const dailyB = NexusContent.getDailyMission(86400000);
+    assert('Daily operations have a 90-second limit', dailyA.durationMs === 90000);
+    assert('Daily rule is stable for the same date', NexusContent.getDailyMission(500).ruleTitle === dailyA.ruleTitle);
+    assert('Daily rule rotates on the next UTC date', dailyA.ruleTitle !== dailyB.ruleTitle);
+    assert('Daily sortie includes a meaningful gameplay modifier', [dailyA.enemySpeedMultiplier, dailyA.enemyHealthMultiplier, dailyA.spawnMultiplier].some(value => value > 1));
+    assertEqual('Daily record date uses UTC day', dailyA.date, '1970-01-01');
     console.groupEnd();
   }
 
@@ -374,6 +396,7 @@ const NexusTests = (() => {
     testLevelSystem();
     testPowerProgression();
     testCampaignContent();
+    testOperationsContent();
     console.groupEnd();
 
     const total = passed + failed;

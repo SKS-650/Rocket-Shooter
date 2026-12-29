@@ -34,7 +34,8 @@ check(duplicateIds.length === 0, 'HTML IDs are unique');
 [
   'gameOverScreen', 'goRetryBtn', 'goMenuBtn', 'victoryScreen',
   'continueBtn', 'missionSelectBtn', 'hangarBtn', 'arsenalBtn', 'upgradesBtn',
-  'statisticsBtn', 'creditsBtn', 'vicNextBtn', 'commandDeckModal',
+  'statisticsBtn', 'creditsBtn', 'modesBtn', 'missileBtn', 'hudMissileCount',
+  'hudIncomingWarning', 'vicNextBtn', 'commandDeckModal',
   'pauseScreen', 'settingsModal', 'achievementsModal',
 ].forEach(id => check(htmlIds.has(id), '#' + id + ' is present'));
 
@@ -46,17 +47,22 @@ const uiDomIds = new Set(
 const missingUiIds = [...uiDomIds].filter(id => !htmlIds.has(id));
 check(missingUiIds.length === 0, 'all UI DOM bindings target existing HTML IDs' +
   (missingUiIds.length ? ': ' + missingUiIds.join(', ') : ''));
-['showGameOver', 'showVictory', 'showMissionDeck', 'showHangarDeck', 'showArsenalDeck',
+['showGameOver', 'showVictory', 'showMissionDeck', 'showModeDeck', 'showHangarDeck', 'showArsenalDeck',
  'showUpgradeDeck', 'showCareerDeck', 'showCreditsDeck', 'hideModal', 'awardMission'].forEach(name => {
   check(ui.includes('function ' + name), name + ' is implemented');
 });
 const content = read('js/content.js');
 check((content.match(/id: \d+/g) || []).length >= 10, 'campaign contains ten missions');
-check((content.match(/id: '[-a-z]+'/g) || []).length >= 6, 'hangar contains six ships');
-check(content.includes('const weapons') && (content.match(/projectiles:/g) || []).length >= 4, 'arsenal contains four weapons');
+check((content.match(/id: '[-a-z]+'/g) || []).length >= 12, 'hangar contains twelve spacecraft');
+check(content.includes('const weapons') && (content.match(/projectiles:/g) || []).length >= 15, 'arsenal contains fifteen weapons');
+check(content.includes("id: 'time-attack'") && content.includes("id: 'challenge'") && content.includes("id: 'practice'"), 'combat operations include timed, challenge, and practice modes');
+check(content.includes("id: 'daily'") && content.includes('function getDailyMission'), 'daily operation modifiers rotate by UTC date');
 const game = read('js/game.js');
-check(ui.includes('enemyTypes: selectedMission.enemies') && ui.includes('bossName: selectedMission.boss'), 'mission data configures gameplay encounters');
+check(ui.includes('enemyTypes: selectedMission.enemies') && ui.includes('bossName: mode ? null : selectedMission.boss'), 'mission data configures campaign encounters');
 check(game.includes('loadout.weapon') && game.includes('coreCooling'), 'weapons and core upgrades affect combat');
+check(game.includes('function launchMissile') && game.includes('function updateMissiles') && game.includes('missile.target'), 'homing rockets acquire and track targets');
+check(game.includes('function detonatePlayerMissile') && game.includes('missile.radius'), 'rocket impact applies area damage');
+check(game.includes("e.phase = 3") && game.includes('boss.phase >= 3'), 'bosses gain a distinct final attack phase');
 check(
   game.includes('function finishRun') &&
   game.includes("finishRun('onGameOver'") &&
