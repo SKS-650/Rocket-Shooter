@@ -61,6 +61,20 @@ const GameEngine = (() => {
   const SCORE_VALUES  = { drone: 100, speeder: 150, tank: 300, boss: 2000 };
   const POWERUP_DUR   = 7000;
   const STAR_BONUS_DUR = 10000;
+  const PLAYER_MISSILE_CAPACITY = 3;
+  const PLAYER_MISSILE_RECHARGE = 6500;
+  const BOSS_PROFILES = {
+    'IRON COLOSSUS': { hp: 1.55, speed: 0.72, color: '#F6B84B', variant: 0 },
+    'VOID REAPER': { hp: 0.92, speed: 1.42, color: '#A78BFA', variant: 1 },
+    'OMEGA DESTROYER': { hp: 1.3, speed: 0.96, color: '#FF5D6C', variant: 2 },
+    'NEBULA DEVOURER': { hp: 1.08, speed: 1.12, color: '#43E0E7', variant: 3 },
+    'NEXUS OVERLORD': { hp: 1.45, speed: 1.08, color: '#EC4899', variant: 4 },
+  };
+
+  function getRunScoreMultiplier() {
+    const multiplier = Number(runOptions && runOptions.scoreMultiplier);
+    return Number.isFinite(multiplier) ? Math.max(1, Math.min(3, multiplier)) : 1;
+  }
 
   // All pickup types (original 3 + 5 new rewards)
   const ALL_PICKUPS = ['rapidFire', 'shield', 'invincible', 'bomb', 'star', 'credit', 'energy', 'mystery'];
@@ -111,9 +125,11 @@ const GameEngine = (() => {
   let wave = 1, score = 0, kills = 0;
   let difficulty = 'normal';
   let firstWave = 1, lastWave = TOTAL_WAVES;
+  let modeTimerRemaining = 0, modeTimerTotal = 0, modeTimerNotifyTimer = 0;
   let loadout = { health: 3, speed: 1, damage: 1, weapon: { damage: 1, cooldown: 1, projectiles: 1, speed: 1 }, upgrades: { hull: 0, weapons: 0, shields: 0, special: 0 } };
   let runOptions = null;
   let particlesEnabled = true;
+  let environmentColor = '#8B5CF6';
 
   // Ship power progression
   let powerLevel     = 0;
@@ -136,6 +152,7 @@ const GameEngine = (() => {
 
   let player       = null;
   let bullets      = [];
+  let missiles     = [];
   let eBullets     = [];
   let enemies      = [];
   let particles    = [];
@@ -154,6 +171,10 @@ const GameEngine = (() => {
   const keys = {};
   let joystickActive = false, joystickDX = 0, joystickDY = 0;
   let shootCooldown = 0;
+  let missileAmmo = PLAYER_MISSILE_CAPACITY;
+  let missileRechargeTimer = 0;
+  let missileNotifyTimer = 0;
+  let lastIncomingMissileCount = 0;
 
   const activePowerup = { rapidFire: 0, invincible: 0 };
 
@@ -178,8 +199,12 @@ const GameEngine = (() => {
       upgrades: { hull: 0, weapons: 0, shields: 0, special: 0, ...(requestedLoadout.upgrades || {}) },
     };
     runOptions = options || null;
-    firstWave = Math.max(1, Math.min(TOTAL_WAVES, (runOptions && runOptions.startWave) || 1));
-    lastWave = Math.max(firstWave, Math.min(TOTAL_WAVES, (runOptions && runOptions.endWave) || TOTAL_WAVES));
+    const configuredEnd = runOptions && Number.isFinite(runOptions.endWave) ? runOptions.endWave : TOTAL_WAVES;
+    firstWave = Math.max(1, Math.min(configuredEnd, (runOptions && runOptions.startWave) || 1));
+    lastWave = runOptions && runOptions.unlimited ? Infinity : Math.max(firstWave, Math.min(TOTAL_WAVES, configuredEnd));
+    modeTimerRemaining = Math.max(0, Number(runOptions && runOptions.durationMs) || 0);
+    modeTimerTotal = modeTimerRemaining;
+    modeTimerNotifyTimer = 0;
     CB         = callbacks || {};
     _resizeBound     = resize;
     _visibilityBound = onVisibilityChange;
@@ -188,6 +213,9 @@ const GameEngine = (() => {
     document.addEventListener('visibilitychange', _visibilityBound);
     bindInput();
     reset();
+    if (CB.onModeTimer) CB.onModeTimer(modeTimerRemaining);
+    if (CB.onMissileUpdate) CB.onMissileUpdate(missileAmmo, PLAYER_MISSILE_CAPACITY, 0);
+    if (CB.onIncomingMissiles) CB.onIncomingMissiles(0);
   }
 
   function start() {
@@ -276,10 +304,14 @@ const GameEngine = (() => {
     scoreMult = 1; scoreMultTimer = 0;
     aimStreak = 0; bulletsFired = 0; bulletsHit = 0;
     pauseTimer = 0; _pauseStart = 0;
-    bullets = []; eBullets = []; enemies = []; particles = []; trail = []; pickups = [];
+    bullets = []; missiles = []; eBullets = []; enemies = []; particles = []; trail = []; pickups = [];
     worldPickupTimer = 0;
     activePowerup.rapidFire = 0; activePowerup.invincible = 0;
     shootCooldown = 0;
+    missileAmmo = PLAYER_MISSILE_CAPACITY;
+    missileRechargeTimer = 0;
+    missileNotifyTimer = 0;
+    lastIncomingMissileCount = 0;
     spawnQueue = []; spawnTimer = 0; waveActive = false; waveEndingGuard = false;
     isDragging = false; dragX = 0; dragY = 0;
     spawnStars();
@@ -291,6 +323,8 @@ const GameEngine = (() => {
     if (CB.onPowerupEnd)    CB.onPowerupEnd();
     if (CB.onComboUpdate)   CB.onComboUpdate(combo);
     if (CB.onPowerLevel)    CB.onPowerLevel(powerLevel + 1, 0);
+    if (CB.onMissileUpdate) CB.onMissileUpdate(missileAmmo, PLAYER_MISSILE_CAPACITY, 0);
+    if (CB.onIncomingMissiles) CB.onIncomingMissiles(0);
   }
 
   /* ─── STARS ─────────────────────────────────────────────────────── */
@@ -306,8 +340,11 @@ const GameEngine = (() => {
 
   /* ─── PLAYER ────────────────────────────────────────────────────── */
   function createPlayer() {
-    const maxShields = Math.max(1, Math.round((loadout.health || SHIP_BASE.maxShields) +
-      (loadout.upgrades.hull || 0) + (loadout.upgrades.shields || 0)));
+    const restrictedHealth = Number(runOptions && runOptions.playerHealth);
+    const maxShields = runOptions && Number.isFinite(restrictedHealth)
+      ? Math.max(1, Math.round(restrictedHealth))
+      : Math.max(1, Math.round((loadout.health || SHIP_BASE.maxShields) +
+        (loadout.upgrades.hull || 0) + (loadout.upgrades.shields || 0)));
     player = {
       x: W / 2, y: H - 90,
       w: 36, h: 44,
@@ -340,22 +377,29 @@ const GameEngine = (() => {
 
   function buildWave(waveNum) {
     spawnQueue = []; spawnTimer = 0;
-    const missionEnemies = Array.isArray(runOptions && runOptions.enemyTypes)
+    const isCampaignRun = !runOptions || !runOptions.mode || runOptions.mode === 'campaign';
+    const missionEnemies = isCampaignRun && Array.isArray(runOptions && runOptions.enemyTypes)
       ? runOptions.enemyTypes.filter(type => ['drone', 'speeder', 'tank'].includes(type))
       : null;
+    const spawnMultiplier = Math.max(0.5, Math.min(2, Number(runOptions && runOptions.spawnMultiplier) || 1));
     const enemyTypes = missionEnemies && missionEnemies.length ? missionEnemies : ['drone', 'speeder', 'tank'];
-    const isBossWave = runOptions ? Boolean(runOptions.bossName) : waveNum % 5 === 0;
+    const isBossWave = Boolean(runOptions && runOptions.bossRush) || (isCampaignRun
+      ? Boolean(runOptions && runOptions.bossName) || (!runOptions && waveNum % 5 === 0)
+      : waveNum % 5 === 0);
     if (isBossWave) {
-      spawnQueue.push({ type: 'boss', delay: 0 });
-      const flank = 4 + Math.floor(waveNum / 5);
+      const bossNames = runOptions && Array.isArray(runOptions.bossNames) ? runOptions.bossNames : null;
+      const bossName = bossNames && bossNames.length ? bossNames[(waveNum - 1) % bossNames.length] : (runOptions && runOptions.bossName);
+      spawnQueue.push({ type: 'boss', delay: 0, bossName });
+      const flank = Math.ceil((4 + Math.floor(waveNum / 5)) * spawnMultiplier);
       for (let i = 0; i < flank; i++) {
         spawnQueue.push({ type: enemyTypes[i % enemyTypes.length], delay: i * 400 + 1500 });
       }
       AudioEngine.playBossAlarm();
     } else {
-      const droneCnt   = enemyTypes.includes('drone') ? 4 + waveNum * 2 : 0;
-      const speederCnt = enemyTypes.includes('speeder') ? Math.max(2, waveNum - 1) : 0;
-      const tankCnt    = enemyTypes.includes('tank') ? Math.max(1, Math.floor((waveNum + 1) / 3)) : 0;
+      const scaledWave = runOptions && runOptions.unlimited ? Math.min(waveNum, 30) : waveNum;
+      const droneCnt   = enemyTypes.includes('drone') ? Math.min(36, Math.ceil((4 + scaledWave * 2) * spawnMultiplier)) : 0;
+      const speederCnt = enemyTypes.includes('speeder') ? Math.ceil(Math.max(2, scaledWave - 1) * spawnMultiplier) : 0;
+      const tankCnt    = enemyTypes.includes('tank') ? Math.ceil(Math.max(1, Math.floor((scaledWave + 1) / 3)) * spawnMultiplier) : 0;
       let delay = 0;
       for (let i = 0; i < droneCnt; i++)   { spawnQueue.push({ type: 'drone',   delay }); delay += 300; }
       for (let i = 0; i < speederCnt; i++) { spawnQueue.push({ type: 'speeder', delay }); delay += 350; }
@@ -364,27 +408,31 @@ const GameEngine = (() => {
   }
 
   /* ─── ENEMY FACTORY ─────────────────────────────────────────────── */
-  function createEnemy(type) {
+  function createEnemy(type, customBossName) {
     const dm = { easy: .75, normal: 1, hard: 1.4, nightmare: 2, extreme: 2 }[difficulty] || 1;
-    const hp = Math.ceil((BASE_ENEMY_HP[type] || 1) * (1 + (wave - 1) * 0.15 * dm));
+    const dailySpeed = Math.max(0.5, Math.min(2, Number(runOptions && runOptions.enemySpeedMultiplier) || 1));
+    const dailyHealth = Math.max(0.5, Math.min(2, Number(runOptions && runOptions.enemyHealthMultiplier) || 1));
+    const bossName = customBossName || (runOptions && runOptions.bossName) || 'NEXUS CORE';
+    const bossProfile = type === 'boss' ? (BOSS_PROFILES[bossName] || { hp: 1, speed: 1, color: C.pink, variant: 0 }) : null;
+    const hp = Math.ceil((BASE_ENEMY_HP[type] || 1) * (1 + (wave - 1) * 0.15 * dm) * dailyHealth * (bossProfile ? bossProfile.hp : 1));
     const base = { type, hp, maxHp: hp, hitTimer: 0, active: true, scoreVal: SCORE_VALUES[type] || 100 };
     switch (type) {
       case 'drone':
         return { ...base, x: Math.random() * (W - 60) + 30, y: -40, w: 28, h: 28,
-          vx: (Math.random() - 0.5) * 1.5, vy: 1.5 + wave * 0.12 * dm,
+          vx: (Math.random() - 0.5) * 1.5 * dailySpeed, vy: (1.5 + wave * 0.12 * dm) * dailySpeed,
           shootInterval: 3000 + Math.random() * 2000, shootTimer: Math.random() * 2000, col: C.purple };
       case 'speeder':
         return { ...base, x: Math.random() < 0.5 ? -20 : W + 20, y: Math.random() * (H * 0.4) + 30,
-          w: 24, h: 20, vx: (Math.random() < 0.5 ? 1 : -1) * (2.5 + wave * 0.15 * dm),
-          vy: 0.5 + Math.random() * 0.5, shootInterval: 1800, shootTimer: Math.random() * 1000, col: C.pink };
+          w: 24, h: 20, vx: (Math.random() < 0.5 ? 1 : -1) * (2.5 + wave * 0.15 * dm) * dailySpeed,
+          vy: (0.5 + Math.random() * 0.5) * dailySpeed, shootInterval: 1800, shootTimer: Math.random() * 1000, col: C.pink };
       case 'tank':
         return { ...base, x: Math.random() * (W - 80) + 40, y: -60, w: 44, h: 44,
-          vx: (Math.random() - 0.5) * 0.6, vy: 0.6 + wave * 0.07 * dm,
+          vx: (Math.random() - 0.5) * 0.6 * dailySpeed, vy: (0.6 + wave * 0.07 * dm) * dailySpeed,
           shootInterval: 1400, shootTimer: 500, col: C.blue };
       case 'boss':
-        return { ...base, x: W / 2, y: -80, w: 70, h: 70, vx: 1.2 + wave * 0.05 * dm, vy: 0.4,
-          phase: 0, shootInterval: 800, shootTimer: 1000, targetY: 90, col: C.pink,
-          name: (runOptions && runOptions.bossName) || 'NEXUS CORE' };
+        return { ...base, x: W / 2, y: -80, w: 70, h: 70, vx: (1.2 + wave * 0.05 * dm) * bossProfile.speed * dailySpeed, vy: 0.4 * dailySpeed,
+          phase: 0, shootInterval: 800, shootTimer: 1000, targetY: 90,
+          name: bossName, col: bossProfile.color, variant: bossProfile.variant };
     }
   }
 
@@ -485,7 +533,7 @@ const GameEngine = (() => {
           if (!e.active) return;
           e.active = false;
           kills++;
-          const gained = Math.round(e.scoreVal * scoreMult);
+          const gained = Math.round(e.scoreVal * scoreMult * getRunScoreMultiplier());
           score += gained;
           spawnExplosion(e.x, e.y, e.type === 'boss' ? 60 : 20, e.col);
           const rect = canvas.getBoundingClientRect();
@@ -507,7 +555,7 @@ const GameEngine = (() => {
         break;
 
       case 'credit':
-        score += 2000;
+        score += 2000 * getRunScoreMultiplier();
         if (CB.onScoreUpdate) CB.onScoreUpdate(score);
         spawnBonusText('💰 +2000 PTS', C.green);
         break;
@@ -559,10 +607,12 @@ const GameEngine = (() => {
   /* ─── UPDATE ────────────────────────────────────────────────────── */
   function update(dt) {
     updateProgression(dt);
+    if (gameState === State.ENDING) return;
     updateStars(dt);
     updatePlayer(dt);
     updateSpawning(dt);
     updateEnemies(dt);
+    updateMissiles(dt);
     updateBullets(dt);
     updateEBullets(dt);
     updatePickups(dt);
@@ -576,6 +626,25 @@ const GameEngine = (() => {
 
   /* ─── POWER PROGRESSION ─────────────────────────────────────────── */
   function updateProgression(dt) {
+    if (modeTimerRemaining > 0) {
+      modeTimerRemaining = Math.max(0, modeTimerRemaining - dt);
+      modeTimerNotifyTimer += dt;
+      if (modeTimerNotifyTimer >= 200 || modeTimerRemaining === 0) {
+        modeTimerNotifyTimer = 0;
+        if (CB.onModeTimer) CB.onModeTimer(modeTimerRemaining);
+      }
+      if (modeTimerRemaining === 0 && runOptions && ['survival', 'time-attack', 'daily'].includes(runOptions.mode)) {
+        if (setState(State.ENDING)) finishRun('onVictory', {
+          score, wave, kills, powerLevel: powerLevel + 1,
+          maxShields: player ? player.maxShields : 0,
+          mode: runOptions.mode,
+          modeDate: runOptions.modeDate,
+          elapsedMs: modeTimerTotal,
+        }, 1200);
+        return;
+      }
+    }
+
     // Power level timer
     if (powerLevel < MAX_POWER_LEVEL) {
       powerTimer += dt;
@@ -596,7 +665,7 @@ const GameEngine = (() => {
     survivalTimer += dt;
     if (survivalTimer >= SHIP_BASE.survivalBonus) {
       survivalTimer -= SHIP_BASE.survivalBonus;
-      const bonus = 100 * wave * (powerLevel + 1);
+      const bonus = 100 * wave * (powerLevel + 1) * getRunScoreMultiplier();
       score += bonus;
       if (CB.onScoreUpdate) CB.onScoreUpdate(score);
       spawnBonusText('⏱ SURVIVAL +'  + bonus, C.blue);
@@ -689,14 +758,15 @@ const GameEngine = (() => {
     /* ── Afterburner ── */
     player.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && ilen > 0.1;
     const shipSpeed = loadout.speed || 1;
+    const shipAcceleration = Math.max(0.7, Math.min(1.4, Number(loadout.acceleration) || 1));
     const topSpeed = (player.boosting ? pow.boostSpeed : pow.maxSpeed) * shipSpeed;
     player.boostGlow = player.boosting
       ? Math.min(player.boostGlow + dt * 0.006, 1)
       : Math.max(player.boostGlow - dt * 0.004, 0);
 
     /* ── Physics ── */
-    player.vx += inputX * pow.accel * shipSpeed * f;
-    player.vy += inputY * pow.accel * shipSpeed * f;
+    player.vx += inputX * pow.accel * shipSpeed * shipAcceleration * f;
+    player.vy += inputY * pow.accel * shipSpeed * shipAcceleration * f;
     const spd = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
     if (spd > topSpeed) { player.vx = (player.vx / spd) * topSpeed; player.vy = (player.vy / spd) * topSpeed; }
     player.vx *= Math.pow(SHIP_BASE.friction, f);
@@ -730,7 +800,8 @@ const GameEngine = (() => {
     shootCooldown -= dt;
     const weaponCooldown = Number(loadout.weapon && loadout.weapon.cooldown) || 1;
     const coreCooling = Math.max(.65, 1 - (loadout.upgrades.special || 0) * .04);
-    const cooldown = (activePowerup.rapidFire > 0 ? 90 : pow.fireCooldown) * weaponCooldown * coreCooling;
+    const shipFireRate = Math.max(.6, Math.min(1.6, Number(loadout.fireRate) || 1));
+    const cooldown = (activePowerup.rapidFire > 0 ? 90 : pow.fireCooldown) * weaponCooldown * shipFireRate * coreCooling;
     if ((isDragging || keys['Space']) && shootCooldown <= 0) {
       fireBullet(pow);
       shootCooldown = cooldown;
@@ -838,7 +909,8 @@ const GameEngine = (() => {
     if (!waveActive || spawnQueue.length === 0) return;
     spawnTimer += dt;
     while (spawnQueue.length > 0 && spawnTimer >= spawnQueue[0].delay) {
-      enemies.push(createEnemy(spawnQueue.shift().type));
+      const spawn = spawnQueue.shift();
+      enemies.push(createEnemy(spawn.type, spawn.bossName));
     }
   }
 
@@ -877,8 +949,9 @@ const GameEngine = (() => {
       for (let bi = bullets.length - 1; bi >= 0; bi--) {
         const b = bullets[bi];
         if (!b.active) continue;
-        if (circleRect(b.x, b.y, 5, e.x - e.w/2, e.y - e.h/2, e.w, e.h)) {
-          b.active = false;
+        if (circleRect(b.x, b.y, Math.max(3, b.size || 5), e.x - e.w/2, e.y - e.h/2, e.w, e.h)) {
+          if (b.pierce > 0) b.pierce--;
+          else b.active = false;
           bulletsHit++;
           e.hp -= b.dmg;
           e.hitTimer = 150;
@@ -900,7 +973,7 @@ const GameEngine = (() => {
             }
 
             const baseVal  = e.scoreVal * (wave >= 5 ? 2 : 1);
-            const gained   = Math.round(baseVal * combo * scoreMult);
+            const gained   = Math.round(baseVal * combo * scoreMult * getRunScoreMultiplier());
             score += gained;
             if (CB.onScoreUpdate) CB.onScoreUpdate(score);
 
@@ -940,20 +1013,114 @@ const GameEngine = (() => {
       if (e.y >= e.targetY) { e.y = e.targetY; e.phase = 1; }
       return;
     }
-    if (e.phase === 1 && e.hp < e.maxHp / 2) {
-      e.phase = 2; e.vx *= 1.6; e.shootInterval = 500;
+    if (e.phase === 1 && e.hp < e.maxHp * 0.66) {
+      e.phase = 2; e.vx *= 1.25; e.shootInterval = 560;
       AudioEngine.playBossAlarm();
       Effects.hitFlash('rgba(236,72,153,.5)', 300);
+    } else if (e.phase === 2 && e.hp < e.maxHp * 0.28) {
+      e.phase = 3; e.vx *= 1.2; e.shootInterval = 390;
+      AudioEngine.playBossAlarm();
+      Effects.hitFlash('rgba(255,59,115,.55)', 360);
     }
     e.x += e.vx * (dt / 16.7);
     if (e.x < e.w/2 + 20 || e.x > W - e.w/2 - 20) {
       e.vx *= -1; e.y = Math.min(e.y + 15, 180);
     }
     e.shootTimer += dt;
-    if (e.shootTimer >= e.shootInterval) { e.shootTimer = 0; bossShoot(e, e.phase === 2 ? 7 : 5); }
+    if (e.shootTimer >= e.shootInterval) {
+      e.shootTimer = 0;
+      bossShoot(e, e.phase >= 3 ? 9 : (e.phase === 2 ? 7 : 5));
+    }
   }
 
   /* ─── BULLETS ───────────────────────────────────────────────────── */
+  function updateMissiles(dt) {
+    if (missileAmmo < PLAYER_MISSILE_CAPACITY) {
+      missileRechargeTimer += dt;
+      if (missileRechargeTimer >= PLAYER_MISSILE_RECHARGE) {
+        missileRechargeTimer -= PLAYER_MISSILE_RECHARGE;
+        missileAmmo = Math.min(PLAYER_MISSILE_CAPACITY, missileAmmo + 1);
+        if (missileAmmo === PLAYER_MISSILE_CAPACITY) missileRechargeTimer = 0;
+        notifyMissileHud(true);
+      }
+    } else {
+      missileRechargeTimer = 0;
+    }
+
+    missileNotifyTimer += dt;
+    if (missileNotifyTimer >= 250) notifyMissileHud(true);
+
+    for (let i = missiles.length - 1; i >= 0; i--) {
+      const missile = missiles[i];
+      missile.life -= dt;
+      if (!missile.target || !missile.target.active) missile.target = findNearestEnemy(missile.x, missile.y);
+      if (missile.target) {
+        const dx = missile.target.x - missile.x, dy = missile.target.y - missile.y;
+        const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+        const steer = Math.min(1, missile.turnRate * (dt / 16.7));
+        const directionX = dx / distance, directionY = dy / distance;
+        let nextX = missile.vx * (1 - steer) + directionX * missile.speed * steer;
+        let nextY = missile.vy * (1 - steer) + directionY * missile.speed * steer;
+        const speed = Math.sqrt(nextX * nextX + nextY * nextY) || 1;
+        missile.vx = nextX / speed * missile.speed;
+        missile.vy = nextY / speed * missile.speed;
+      }
+
+      missile.x += missile.vx * (dt / 16.7);
+      missile.y += missile.vy * (dt / 16.7);
+      if (missile.target) {
+        const dx = missile.target.x - missile.x, dy = missile.target.y - missile.y;
+        if (dx * dx + dy * dy <= Math.pow(missile.target.w * 0.45 + 12, 2)) {
+          detonatePlayerMissile(missile);
+          missiles.splice(i, 1);
+          continue;
+        }
+      }
+      if (missile.life <= 0 || missile.x < -40 || missile.x > W + 40 || missile.y < -50 || missile.y > H + 50) {
+        missiles.splice(i, 1);
+      }
+    }
+  }
+
+  function detonatePlayerMissile(missile) {
+    spawnExplosion(missile.x, missile.y, 34, missile.col);
+    AudioEngine.playEnemyDestroy();
+    Effects.shake(7, 240);
+    const radiusSquared = missile.radius * missile.radius;
+    for (const enemy of enemies) {
+      if (!enemy.active) continue;
+      const dx = enemy.x - missile.x, dy = enemy.y - missile.y;
+      const distanceSquared = dx * dx + dy * dy;
+      if (distanceSquared <= radiusSquared) {
+        const falloff = distanceSquared <= 24 * 24 ? 1 : 0.58;
+        applyMissileDamage(enemy, missile.damage * falloff);
+      }
+    }
+  }
+
+  function applyMissileDamage(enemy, amount) {
+    if (!enemy || !enemy.active) return;
+    enemy.hp -= amount;
+    enemy.hitTimer = 180;
+    AudioEngine.playEnemyHit();
+    if (enemy.type === 'boss') AudioEngine.playBossHit();
+    if (enemy.hp > 0) return;
+
+    enemy.active = false;
+    kills++;
+    incrementCombo();
+    const base = enemy.scoreVal * (wave >= 5 ? 2 : 1);
+    const gained = Math.round(base * combo * scoreMult * getRunScoreMultiplier());
+    score += gained;
+    if (CB.onScoreUpdate) CB.onScoreUpdate(score);
+    const rect = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+    Effects.scorePop(rect.left + enemy.x, rect.top + enemy.y, '+' + gained.toLocaleString(), C.yellow);
+    spawnExplosion(enemy.x, enemy.y, enemy.type === 'boss' ? 60 : 24, enemy.col);
+    maybeDropPickup(enemy);
+    if (enemy.type === 'boss') { if (CB.onBossKill) CB.onBossKill(); AudioEngine.playLevelUp(); }
+    if (CB.onEnemyKilled) CB.onEnemyKilled(kills);
+  }
+
   function updateBullets(dt) {
     const f = dt / 16.7;
     for (let i = bullets.length - 1; i >= 0; i--) {
@@ -974,12 +1141,30 @@ const GameEngine = (() => {
     const f = dt / 16.7;
     for (let i = eBullets.length - 1; i >= 0; i--) {
       const b = eBullets[i];
+      if (b.homing && player) {
+        b.life -= dt;
+        const dx = player.x - b.x, dy = player.y - b.y;
+        const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+        const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
+        const steer = Math.min(1, (b.turnRate || 0.035) * f);
+        const nextX = b.vx * (1 - steer) + (dx / distance) * speed * steer;
+        const nextY = b.vy * (1 - steer) + (dy / distance) * speed * steer;
+        const nextSpeed = Math.sqrt(nextX * nextX + nextY * nextY) || 1;
+        b.vx = nextX / nextSpeed * speed;
+        b.vy = nextY / nextSpeed * speed;
+      }
       b.x += b.vx * f; b.y += b.vy * f;
-      if (b.y > H + 20 || b.y < -20 || b.x < -20 || b.x > W + 20) { eBullets.splice(i, 1); continue; }
+      if ((b.homing && b.life <= 0) || b.y > H + 20 || b.y < -20 || b.x < -20 || b.x > W + 20) { eBullets.splice(i, 1); continue; }
       if (player && player.iframes <= 0 && !player.invincible && !player.dashing) {
         const dx = b.x - player.x, dy = b.y - player.y;
-        if (dx * dx + dy * dy < 14 * 14) { eBullets.splice(i, 1); damagePlayer(1); }
+        const hitRadius = b.homing ? 17 : 14;
+        if (dx * dx + dy * dy < hitRadius * hitRadius) { eBullets.splice(i, 1); damagePlayer(b.homing ? 2 : 1); }
       }
+    }
+    const incomingCount = eBullets.reduce((count, bullet) => count + (bullet.homing ? 1 : 0), 0);
+    if (incomingCount !== lastIncomingMissileCount) {
+      lastIncomingMissileCount = incomingCount;
+      if (CB.onIncomingMissiles) CB.onIncomingMissiles(incomingCount);
     }
   }
 
@@ -1051,7 +1236,7 @@ const GameEngine = (() => {
       waveEndingGuard = true; waveActive = false;
 
       // Wave clear bonus
-      const baseBonus = wave * 500;
+      const baseBonus = wave * 500 * getRunScoreMultiplier();
       const bonus     = noDamageThisWave ? baseBonus * 2 : baseBonus;
       score += bonus;
       if (CB.onScoreUpdate) CB.onScoreUpdate(score);
@@ -1067,6 +1252,8 @@ const GameEngine = (() => {
         finishRun('onVictory', {
           score, wave, kills, powerLevel: powerLevel + 1,
           maxShields: player ? player.maxShields : 0,
+          mode: runOptions && runOptions.mode,
+          modeDate: runOptions && runOptions.modeDate,
         }, 1500);
       } else {
         setState(State.WAVE_TRANS);
@@ -1079,6 +1266,56 @@ const GameEngine = (() => {
   }
 
   /* ─── SHOOTING ──────────────────────────────────────────────────── */
+  function findNearestEnemy(x, y) {
+    let target = null, bestDistance = Infinity;
+    for (const enemy of enemies) {
+      if (!enemy.active) continue;
+      const dx = enemy.x - x, dy = enemy.y - y;
+      const distance = dx * dx + dy * dy;
+      if (distance < bestDistance) { bestDistance = distance; target = enemy; }
+    }
+    return target;
+  }
+
+  function notifyMissileHud(force) {
+    missileNotifyTimer = 0;
+    if (force && CB.onMissileUpdate) {
+      const rechargeLeft = missileAmmo < PLAYER_MISSILE_CAPACITY
+        ? Math.max(0, PLAYER_MISSILE_RECHARGE - missileRechargeTimer) : 0;
+      CB.onMissileUpdate(missileAmmo, PLAYER_MISSILE_CAPACITY, rechargeLeft);
+    }
+  }
+
+  function launchMissile() {
+    if (!player) return false;
+    if (missileAmmo <= 0) {
+      spawnBonusText('ROCKETS RECHARGING', C.yellow);
+      return false;
+    }
+    const target = findNearestEnemy(player.x, player.y);
+    if (!target) {
+      spawnBonusText('NO TARGET LOCK', C.yellow);
+      return false;
+    }
+    if (missiles.length >= 12) return false;
+
+    const angle = Math.atan2(target.y - player.y, target.x - player.x);
+    const upgradeDamage = 1 + (loadout.upgrades.weapons || 0) * 0.1;
+    missiles.push({
+      x: player.x, y: player.y - 22,
+      vx: Math.cos(angle) * 5.5, vy: Math.sin(angle) * 5.5,
+      target, speed: 7.2, turnRate: 0.095, life: 4200,
+      damage: 7 * (loadout.damage || 1) * upgradeDamage,
+      radius: 82, active: true, col: '#FF9A4D',
+    });
+    missileAmmo--;
+    if (missileAmmo === PLAYER_MISSILE_CAPACITY - 1) missileRechargeTimer = 0;
+    AudioEngine.playMissile();
+    spawnExplosion(player.x, player.y - 20, 4, '#FF9A4D');
+    notifyMissileHud(true);
+    return true;
+  }
+
   function fireBullet(pow) {
     if (!player) return;
     pow = pow || POWER_LEVELS[powerLevel];
@@ -1100,16 +1337,21 @@ const GameEngine = (() => {
     const muzzleX = player.x + Math.cos(angle) * 22;
     const muzzleY = player.y + Math.sin(angle) * 22;
     const dmg     = pow.bulletDmg * (loadout.damage || 1) * (Number(weapon.damage) || 1) * (1 + (loadout.upgrades.weapons || 0) * .1);
-    const baseCount = Math.min(pow.bulletCount + Math.max(0, (Number(weapon.projectiles) || 1) - 1), 5);
+    const weaponCount = Math.max(1, Number(weapon.projectiles) || 1);
+    const shipCount = Math.max(1, Number(loadout.projectiles) || 1);
+    const baseCount = Math.min(pow.bulletCount + Math.max(0, weaponCount - 1) + Math.max(0, shipCount - 1), 5);
     const count   = activePowerup.rapidFire > 0 ? Math.min(baseCount + 2, 5) : baseCount;
+    const bulletCol = weapon.color || C.cyan;
+    const bulletSize = Math.max(1.5, Math.min(5, Number(weapon.size) || 2.5));
+    const pierce = Math.max(0, Math.min(3, Math.floor(Number(weapon.pierce) || 0)));
 
     if (count === 1) {
-      bullets.push({ x: muzzleX, y: muzzleY, vx: Math.cos(angle) * bulletSpeed, vy: Math.sin(angle) * bulletSpeed, active: true, dmg, col: C.cyan });
+      bullets.push({ x: muzzleX, y: muzzleY, vx: Math.cos(angle) * bulletSpeed, vy: Math.sin(angle) * bulletSpeed, active: true, dmg, col: bulletCol, size: bulletSize, pierce });
     } else {
-      const spread = count <= 2 ? 0.12 : 0.18;
+      const spread = Number.isFinite(Number(weapon.spread)) ? Number(weapon.spread) : (count <= 2 ? 0.12 : 0.18);
       for (let i = 0; i < count; i++) {
         const a = angle + (i - (count - 1) / 2) * spread;
-        bullets.push({ x: muzzleX, y: muzzleY, vx: Math.cos(a) * bulletSpeed, vy: Math.sin(a) * bulletSpeed, active: true, dmg, col: C.cyan });
+        bullets.push({ x: muzzleX, y: muzzleY, vx: Math.cos(a) * bulletSpeed, vy: Math.sin(a) * bulletSpeed, active: true, dmg, col: bulletCol, size: bulletSize, pierce });
       }
       spawnExplosion(muzzleX, muzzleY, 2, C.cyan);
     }
@@ -1140,12 +1382,18 @@ const GameEngine = (() => {
     }
     if (player) {
       const atp = Math.atan2(player.y-boss.y, player.x-boss.x);
-      eBullets.push({ x: boss.x, y: boss.y, vx: Math.cos(atp)*5, vy: Math.sin(atp)*5, active: true, col: C.yellow });
+      const speed = boss.phase >= 3 ? 4.2 : 5;
+      eBullets.push({
+        x: boss.x, y: boss.y, vx: Math.cos(atp)*speed, vy: Math.sin(atp)*speed,
+        active: true, col: boss.phase >= 2 ? '#FF6B76' : C.yellow,
+        homing: boss.phase >= 2, turnRate: boss.phase >= 3 ? 0.06 : 0.035, life: 3600,
+      });
     }
   }
 
   /* ─── DAMAGE ────────────────────────────────────────────────────── */
   function damagePlayer(amount) {
+    if (runOptions && runOptions.noDamage) return;
     if (!player || player.iframes > 0 || player.invincible || player.dashing) return;
     combo = 1; comboTimer = 0; aimStreak = 0;
     noDamageThisWave = false;
@@ -1168,6 +1416,8 @@ const GameEngine = (() => {
     finishRun('onGameOver', {
       score, wave, kills, powerLevel: powerLevel + 1,
       maxShields: player ? player.maxShields : 0,
+      mode: runOptions && runOptions.mode ? runOptions.mode : 'campaign',
+      modeDate: runOptions && runOptions.modeDate,
     }, 800);
   }
 
@@ -1206,6 +1456,7 @@ const GameEngine = (() => {
     drawPickups();
     drawEBullets();
     drawBullets();
+    drawMissiles();
     drawEnemies();
     if (player) drawPlayer();
   }
@@ -1214,6 +1465,20 @@ const GameEngine = (() => {
     const grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, C.bgGrad0); grad.addColorStop(1, C.bgGrad1);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    const drift = performance.now() * 0.000025;
+    const clouds = [
+      { x: 0.2 + Math.sin(drift) * 0.08, y: 0.25, alpha: 0.13 },
+      { x: 0.76 + Math.cos(drift * 0.8) * 0.08, y: 0.62, alpha: 0.09 },
+      { x: 0.48 + Math.sin(drift * 0.55 + 2) * 0.1, y: 0.9, alpha: 0.06 },
+    ];
+    for (const cloud of clouds) {
+      const radius = Math.max(W, H) * 0.42;
+      const fog = ctx.createRadialGradient(W * cloud.x, H * cloud.y, 0, W * cloud.x, H * cloud.y, radius);
+      fog.addColorStop(0, hexToRgba(environmentColor, cloud.alpha));
+      fog.addColorStop(1, hexToRgba(environmentColor, 0));
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.strokeStyle = C.bgGrid; ctx.lineWidth = 0.5;
     for (let x = 0; x < W; x += 50) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
     for (let y = 0; y < H; y += 50) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
@@ -1336,10 +1601,11 @@ const GameEngine = (() => {
       const grad = ctx.createLinearGradient(0, -10, 0, 10);
       grad.addColorStop(0, b.col); grad.addColorStop(1, b.col + '44');
       ctx.fillStyle = grad;
-      const w = 2 + (b.dmg > 1 ? b.dmg * 0.5 : 0);
+      const w = b.size || (2 + (b.dmg > 1 ? b.dmg * 0.5 : 0));
+      const length = 12 + w * 2;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(-w, -9, w * 2, 18, 3);
-      else { ctx.rect(-w, -9, w * 2, 18); }
+      if (ctx.roundRect) ctx.roundRect(-w, -length / 2, w * 2, length, 3);
+      else { ctx.rect(-w, -length / 2, w * 2, length); }
       ctx.fill();
       ctx.restore();
     }
@@ -1348,8 +1614,37 @@ const GameEngine = (() => {
   function drawEBullets() {
     for (const b of eBullets) {
       ctx.save();
+      if (b.homing) {
+        const angle = Math.atan2(b.vy, b.vx);
+        ctx.translate(b.x, b.y); ctx.rotate(angle);
+        ctx.shadowBlur = 18; ctx.shadowColor = b.col;
+        ctx.strokeStyle = b.col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(-4, 0); ctx.stroke();
+        ctx.fillStyle = '#FFF2D7';
+        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -4); ctx.lineTo(-3, 0); ctx.lineTo(-5, 4); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.shadowBlur = 10; ctx.shadowColor = b.col; ctx.fillStyle = b.col;
       ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawMissiles() {
+    for (const missile of missiles) {
+      const angle = Math.atan2(missile.vy, missile.vx);
+      ctx.save();
+      ctx.translate(missile.x, missile.y); ctx.rotate(angle);
+      ctx.shadowBlur = 20; ctx.shadowColor = missile.col;
+      const flame = ctx.createLinearGradient(-20, 0, 1, 0);
+      flame.addColorStop(0, 'rgba(255,88,45,0)');
+      flame.addColorStop(0.65, '#FF653F');
+      flame.addColorStop(1, '#FFF1B8');
+      ctx.fillStyle = flame;
+      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-3, -4); ctx.lineTo(2, 0); ctx.lineTo(-3, 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFF7D7';
+      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-4, -3); ctx.lineTo(-2, 0); ctx.lineTo(-4, 3); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
@@ -1404,19 +1699,21 @@ const GameEngine = (() => {
 
   function drawBoss(e) {
     const t = performance.now() * 0.002;
-    const c = e.phase === 2 ? C.pink : C.purple;
+    const c = e.phase >= 3 ? '#FF3B73' : (e.col || C.pink);
     ctx.shadowBlur = 30; ctx.shadowColor = c;
     ctx.beginPath(); ctx.arc(0,0,36,0,Math.PI*2); ctx.strokeStyle=c; ctx.lineWidth=2; ctx.stroke();
     ctx.save(); ctx.rotate(t);
-    for (let i = 0; i < 6; i++) {
-      const a = (i/6)*Math.PI*2;
+    const nodeCount = 4 + ((e.variant || 0) % 4);
+    for (let i = 0; i < nodeCount; i++) {
+      const a = (i/nodeCount)*Math.PI*2;
       ctx.beginPath(); ctx.arc(Math.cos(a)*28,Math.sin(a)*28,6,0,Math.PI*2);
       ctx.fillStyle=c; ctx.globalAlpha=0.7; ctx.fill(); ctx.globalAlpha=1;
     }
     ctx.restore();
     ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i/6)*Math.PI*2 + t*0.5;
+    const sides = 5 + ((e.variant || 0) % 4);
+    for (let i = 0; i < sides; i++) {
+      const a = (i/sides)*Math.PI*2 + t*0.5;
       i===0 ? ctx.moveTo(Math.cos(a)*20,Math.sin(a)*20) : ctx.lineTo(Math.cos(a)*20,Math.sin(a)*20);
     }
     ctx.closePath(); ctx.fillStyle=c+'33'; ctx.fill(); ctx.strokeStyle=c; ctx.lineWidth=2; ctx.stroke();
@@ -1431,6 +1728,8 @@ const GameEngine = (() => {
     ctx.strokeStyle='rgba(255,255,255,.2)'; ctx.lineWidth=1; ctx.strokeRect(-bw/2,42,bw,bh);
     ctx.font="bold 9px 'Orbitron',monospace"; ctx.fillStyle=c; ctx.textAlign='center';
     ctx.fillText(e.name || 'NEXUS CORE', 0, 58);
+    ctx.font="bold 7px 'Share Tech Mono',monospace";
+    ctx.fillText('PHASE ' + Math.max(1, e.phase) + ' / 3', 0, 70);
   }
 
   function drawHpBar(e, x, y, w) {
@@ -1445,6 +1744,12 @@ const GameEngine = (() => {
   function drawPlayer() {
     const now = performance.now();
     const pow = POWER_LEVELS[powerLevel];
+    const shipColor = /^#[0-9a-f]{6}$/i.test(loadout.shipColor || '') ? loadout.shipColor : C.cyan;
+    const shipFill = hexToRgba(shipColor, 0.15);
+    const shipCockpit = hexToRgba(shipColor, 0.7);
+    const shipStyle = loadout.shipStyle || 'balanced';
+    const wingSpan = ['heavy', 'guardian', 'flagship'].includes(shipStyle) ? 19
+      : ['interceptor', 'swift', 'stealth', 'shadow'].includes(shipStyle) ? 13 : 16;
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
@@ -1484,7 +1789,7 @@ const GameEngine = (() => {
     // Engine flames — size scales with powerLevel
     const flameScale = pow.trailSize;
     const engineFlare = (0.5 + Math.sin(player.thrustAnim * 2) * 0.3 + player.boostGlow * 0.5) * flameScale;
-    const engineCol   = player.boosting ? C.yellow : C.purple;
+    const engineCol   = player.boosting ? C.yellow : shipColor;
     ctx.beginPath(); ctx.arc(-12, 10, (5 + engineFlare * 3), 0, Math.PI*2);
     ctx.fillStyle = engineCol; ctx.globalAlpha = 0.35 * engineFlare; ctx.fill();
     ctx.beginPath(); ctx.arc(12, 10, (5 + engineFlare * 3), 0, Math.PI*2);
@@ -1495,31 +1800,37 @@ const GameEngine = (() => {
     const flameWid = (5 + player.boostGlow * 4) * flameScale;
     drawFlame(ctx, -12, 10, flameLen, flameWid, engineCol);
     drawFlame(ctx, 12, 10, flameLen, flameWid, engineCol);
-    if (player.boostGlow > 0.1) drawFlame(ctx, 0, 12, flameLen * 0.7 * player.boostGlow, flameWid * 0.6, C.cyan);
+    if (player.boostGlow > 0.1) drawFlame(ctx, 0, 12, flameLen * 0.7 * player.boostGlow, flameWid * 0.6, shipColor);
 
     // Hull
     const glowIntensity = 20 + powerLevel * 3 + player.boostGlow * 15;
-    ctx.shadowBlur = glowIntensity; ctx.shadowColor = C.cyan;
-    ctx.strokeStyle = C.cyan; ctx.lineWidth = 2;
+    ctx.shadowBlur = glowIntensity; ctx.shadowColor = shipColor;
+    ctx.strokeStyle = shipColor; ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0,-22); ctx.lineTo(-8,-8); ctx.lineTo(-16,8); ctx.lineTo(-10,14);
-    ctx.lineTo(-6,10); ctx.lineTo(0,12); ctx.lineTo(6,10); ctx.lineTo(10,14);
-    ctx.lineTo(16,8);  ctx.lineTo(8,-8);
+    ctx.moveTo(0,-25); ctx.lineTo(-8,-9); ctx.lineTo(-wingSpan,6); ctx.lineTo(-wingSpan * .8,14);
+    ctx.lineTo(-6,11); ctx.lineTo(0,14); ctx.lineTo(6,11); ctx.lineTo(wingSpan * .8,14);
+    ctx.lineTo(wingSpan,6); ctx.lineTo(8,-9);
     ctx.closePath();
-    ctx.fillStyle = C.cyanFill; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = shipFill; ctx.fill(); ctx.stroke();
 
     // Wing detail
-    ctx.lineWidth = 1; ctx.strokeStyle = C.purple;
+    ctx.lineWidth = 1; ctx.strokeStyle = shipColor;
     ctx.beginPath();
-    ctx.moveTo(-8,-8); ctx.lineTo(-16,8);
-    ctx.moveTo(8,-8);  ctx.lineTo(16,8);
+    ctx.moveTo(-8,-9); ctx.lineTo(-wingSpan,6);
+    ctx.moveTo(8,-9);  ctx.lineTo(wingSpan,6);
+    if (['heavy', 'guardian', 'assault'].includes(shipStyle)) {
+      ctx.moveTo(-12,2); ctx.lineTo(-5,8); ctx.moveTo(12,2); ctx.lineTo(5,8);
+    }
+    if (['interceptor', 'swift', 'experimental', 'flagship'].includes(shipStyle)) {
+      ctx.moveTo(-5,-11); ctx.lineTo(-2,-19); ctx.moveTo(5,-11); ctx.lineTo(2,-19);
+    }
     ctx.stroke();
 
     // Cockpit
     const cockpitGrad = ctx.createRadialGradient(0,-12,0,0,-12,7);
-    cockpitGrad.addColorStop(0,'#fff'); cockpitGrad.addColorStop(0.4,C.cyanCockpit); cockpitGrad.addColorStop(1,C.cyan+'44');
+    cockpitGrad.addColorStop(0,'#fff'); cockpitGrad.addColorStop(0.4,shipCockpit); cockpitGrad.addColorStop(1,shipColor + '44');
     ctx.beginPath(); ctx.ellipse(0,-12,5,7,0,0,Math.PI*2);
-    ctx.fillStyle = cockpitGrad; ctx.shadowColor = C.cyan; ctx.shadowBlur = 10; ctx.fill();
+    ctx.fillStyle = cockpitGrad; ctx.shadowColor = shipColor; ctx.shadowBlur = 10; ctx.fill();
     ctx.beginPath(); ctx.ellipse(-1.5,-15,2,3,-0.3,0,Math.PI*2);
     ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.shadowBlur=0; ctx.fill();
 
@@ -1566,7 +1877,7 @@ const GameEngine = (() => {
   }
 
   /* ─── INPUT BINDING ─────────────────────────────────────────────── */
-  let _keyDown, _keyUp, _mouseDown, _mouseUp, _mouseMove;
+  let _keyDown, _keyUp, _mouseDown, _mouseUp, _mouseMove, _missileClick;
   let _touchStart, _touchMove, _touchEnd;
   let _joyStart, _joyMove, _joyEnd;
   let _fireTouchStart, _fireTouchEnd;
@@ -1587,6 +1898,7 @@ const GameEngine = (() => {
       }
       keys[e.code] = true;
       if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'KeyE' && !e.repeat) launchMissile();
     };
     _keyUp = e => { keys[e.code] = false; };
 
@@ -1708,6 +2020,12 @@ const GameEngine = (() => {
       fb.addEventListener('touchcancel', () => { keys['Space'] = false; isDragging = false; fb.classList.remove('firing'); });
     }
 
+    const missileBtn = document.getElementById('missileBtn');
+    if (missileBtn) {
+      _missileClick = e => { e.preventDefault(); launchMissile(); };
+      missileBtn.addEventListener('click', _missileClick);
+    }
+
     /* ── Boost button ── */
     const boostBtn = document.getElementById('boostBtn');
     if (boostBtn) {
@@ -1755,6 +2073,9 @@ const GameEngine = (() => {
       fb.removeEventListener('touchstart', _fireTouchStart);
       fb.removeEventListener('touchend',   _fireTouchEnd);
     }
+    const missileBtn = document.getElementById('missileBtn');
+    if (missileBtn && _missileClick) missileBtn.removeEventListener('click', _missileClick);
+    _missileClick = null;
     for (const k in keys) delete keys[k];
     isDragging = false; joystickActive = false; joystickDX = joystickDY = 0;
   }
@@ -1766,6 +2087,12 @@ const GameEngine = (() => {
       powerLevel: powerLevel + 1,
       shields: player ? Math.max(0, player.shields) : 0,
       maxShields: player ? player.maxShields : 0,
+      shipId: loadout.shipId || 'nova-striker',
+      weaponId: loadout.weapon && loadout.weapon.id || 'plasma-cannon',
+      missileAmmo,
+      missilesInFlight: missiles.length,
+      incomingMissiles: lastIncomingMissileCount,
+      modeTimerRemaining,
       state: gameState,
       pauseTime: Math.round(pauseTimer),
     };
@@ -1784,6 +2111,10 @@ const GameEngine = (() => {
     C.bgGrad0 = grad0; C.bgGrad1 = grad1; C.bgGrid = grid;
   }
 
+  function setEnvironmentColor(color) {
+    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) environmentColor = color;
+  }
+
   function hexToRgba(hex, alpha) {
     if (!hex || hex.length < 7) return 'rgba(6,182,212,' + alpha + ')';
     return 'rgba(' + parseInt(hex.slice(1,3),16) + ',' + parseInt(hex.slice(3,5),16) + ',' + parseInt(hex.slice(5,7),16) + ',' + alpha + ')';
@@ -1796,5 +2127,5 @@ const GameEngine = (() => {
   function getBounds() { return { W, H }; }
   function getLevel()  { return wave; }
 
-  return { init, start, pause, resume, stop, restart, getStats, getBounds, getLevel, setParticles, setColors, setBgColors, isActive, State };
+  return { init, start, pause, resume, stop, restart, getStats, getBounds, getLevel, setParticles, setColors, setBgColors, setEnvironmentColor, isActive, State };
 })();
