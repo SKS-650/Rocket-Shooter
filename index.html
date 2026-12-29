@@ -97,6 +97,7 @@
         <div class="cta-secondary-row">
           <button class="btn-secondary" id="continueBtn">CONTINUE</button>
           <button class="btn-secondary" id="missionSelectBtn">MISSION SELECT</button>
+          <button class="btn-secondary" id="modesBtn">COMBAT OPERATIONS</button>
           <button class="btn-secondary" id="hangarBtn">SPACECRAFT HANGAR</button>
           <button class="btn-secondary" id="arsenalBtn">WEAPON ARSENAL</button>
           <button class="btn-secondary" id="upgradesBtn">UPGRADES</button>
@@ -278,6 +279,13 @@
             <span>Virtual joystick + fire button, touch-to-aim</span>
           </div>
         </div>
+        <div class="instruction-card">
+          <div class="instr-icon" aria-hidden="true">🚀</div>
+          <div class="instr-text">
+            <strong class="instr-title">HOMING ROCKET</strong>
+            <span>Press E or tap ROCKET to lock the nearest hostile</span>
+          </div>
+        </div>
         <div class="tips-block">
           <div class="tips-title">TACTICAL TIPS</div>
           <ul>
@@ -339,6 +347,10 @@
           <span class="hud-label">WAVE</span>
           <span class="hud-wave" id="waveDisplay" aria-live="polite" aria-label="Wave">01</span>
         </div>
+        <div class="hud-mode-timer" id="hudModeTimer" style="display:none" aria-live="off">
+          <span class="hud-label">TIME LEFT</span>
+          <span class="hud-mode-time" id="hudModeTime">02:00</span>
+        </div>
         <div class="hud-combo-block" id="comboBlock" style="opacity:0">
           <span class="hud-label">COMBO</span>
           <span class="hud-combo" id="comboDisplay">×1</span>
@@ -374,6 +386,12 @@
           <span class="hud-label">BEST</span>
           <span class="hud-best" id="bestDisplay">000000</span>
         </div>
+        <div class="hud-missile-block" aria-label="Homing rocket ammunition">
+          <span class="hud-label">ROCKETS · E</span>
+          <span class="hud-missile-count" id="hudMissileCount">03 / 03</span>
+          <div class="hud-missile-track" aria-hidden="true"><div class="hud-missile-fill" id="hudMissileFill"></div></div>
+          <span class="hud-missile-state" id="hudMissileState">READY</span>
+        </div>
         <div class="hud-controls">
           <button class="hud-btn" id="pauseBtn" title="Pause (P / ESC)" aria-label="Pause Game">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
@@ -385,6 +403,8 @@
         </div>
       </div>
     </div>
+
+    <div class="hud-incoming-warning" id="hudIncomingWarning" style="display:none" role="alert" aria-live="assertive">INCOMING GUIDED THREAT</div>
 
     <div class="powerup-bar" id="powerupBar" style="display:none" role="status" aria-live="polite">
       <div class="powerup-icon" id="powerupIcon" aria-hidden="true"></div>
@@ -419,6 +439,10 @@
             <span class="mobile-btn-label">DASH</span>
           </button>
         </div>
+        <button class="mobile-action-btn missile-btn" id="missileBtn" aria-label="Launch homing rocket">
+          <span class="mobile-btn-icon">🚀</span>
+          <span class="mobile-btn-label">ROCKET</span>
+        </button>
         <button class="fire-btn" id="fireBtn" aria-label="Fire weapons">
           <div class="fire-ring" aria-hidden="true"></div>
           <span class="fire-btn-icon" aria-hidden="true">🔫</span>
