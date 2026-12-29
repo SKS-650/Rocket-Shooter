@@ -1,5 +1,5 @@
 /* NEXUS BREACH offline application shell. Bump CACHE_VERSION per release. */
-const CACHE_VERSION = 'nexus-breach-v10';
+const CACHE_VERSION = 'nexus-breach-v11';
 const APP_SHELL = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/content.js', './js/audio.js', './js/effects.js', './js/game.js', './js/ui.js',
